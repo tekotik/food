@@ -1,0 +1,6 @@
+{
+  "name": "Батон — меню и корзина на неделю",
+  "description": "Понятный планировщик домашнего меню и умного списка покупок на неделю под бюджет и цены магазинов рядом с домом.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

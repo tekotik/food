@@ -1,0 +1,108 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@theme inline {
+  --font-sans: var(--font-golos), system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-rubik), var(--font-golos), system-ui, sans-serif;
+
+  --color-baton-bg: #f6f4ef;
+  --color-baton-surface: #ffffff;
+  --color-baton-subtle: #efece5;
+  --color-baton-ink: #181816;
+  --color-baton-muted: #5f5c55;
+  --color-baton-line: #e4dfd4;
+  --color-baton-accent: #d95400;
+  --color-baton-accent-dark: #b64600;
+  --color-baton-soft: #fff0e5;
+  --color-baton-green: #157a3b;
+  --color-baton-green-soft: #e6f5eb;
+  --color-baton-amber: #a35700;
+  --color-baton-amber-soft: #fdf2e0;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    overflow-x: hidden;
+  }
+
+  button,
+  a,
+  input[type="range"] {
+    touch-action: manipulation;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.safe-bottom {
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tactile budget slider for both mouse and thumb drag */
+input[type="range"].baton-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 12px;
+  border-radius: 9999px;
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"].baton-slider:focus-visible {
+  box-shadow: 0 0 0 4px rgba(217, 84, 0, 0.22);
+}
+
+input[type="range"].baton-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 4px solid #d95400;
+  box-shadow: 0 3px 12px rgba(24, 24, 22, 0.16);
+  cursor: grab;
+  transition: transform 0.15s ease;
+}
+
+input[type="range"].baton-slider::-webkit-slider-thumb:active {
+  cursor: grabbing;
+  transform: scale(1.08);
+}
+
+input[type="range"].baton-slider::-moz-range-thumb {
+  width: 32px;
+  height: 32px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 4px solid #d95400;
+  box-shadow: 0 3px 12px rgba(24, 24, 22, 0.16);
+  cursor: grab;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

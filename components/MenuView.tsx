@@ -1,0 +1,402 @@
+'use client';
+
+import { useState } from 'react';
+import Image from 'next/image';
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  Briefcase,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  Clock,
+  ShoppingBasket,
+  Utensils,
+} from 'lucide-react';
+import {
+  MEAL_SLOT_LABELS,
+  SLOT_RECIPE_OPTIONS,
+  formatPreferencesSummary,
+  getDishBasketMatch,
+  getEffectiveMenuDays,
+  getOrderedMealSlots,
+  getPrepLabel,
+  getSlotRecipeOption,
+  type DietType,
+  type MealSlot,
+  type MenuDay,
+  type PrepDaysOption,
+  type ShoppingItem,
+} from '@/lib/baton-data';
+
+interface MenuViewProps {
+  menuDays: MenuDay[];
+  activeDayId: string;
+  mealSlots: MealSlot[];
+  daySlotDishes: Record<string, Partial<Record<MealSlot, string>>>;
+  items: ShoppingItem[];
+  prepDays: PrepDaysOption;
+  lunchbox: boolean;
+  dietType: DietType;
+  hasRestrictions: boolean;
+  excludedTags: string[];
+  cookedIds: string[];
+  onSelectDay: (dayId: string) => void;
+  onSelectSlotDish: (dayId: string, slot: MealSlot, dishId: string) => void;
+  onPrepDaysChange: (p: PrepDaysOption) => void;
+  onLunchboxToggle: () => void;
+  onOpenSlotRecipe: (dayId: string, slot: MealSlot) => void;
+}
+
+export default function MenuView({
+  menuDays,
+  activeDayId,
+  mealSlots,
+  daySlotDishes,
+  items,
+  prepDays,
+  lunchbox,
+  dietType,
+  hasRestrictions,
+  excludedTags,
+  cookedIds,
+  onSelectDay,
+  onSelectSlotDish,
+  onPrepDaysChange,
+  onLunchboxToggle,
+  onOpenSlotRecipe,
+}: MenuViewProps) {
+  const effectiveDays = getEffectiveMenuDays(menuDays, prepDays);
+  const orderedSlots = getOrderedMealSlots(mealSlots);
+  const prefsSummary = formatPreferencesSummary(
+    dietType,
+    hasRestrictions,
+    excludedTags
+  );
+  const activeDay =
+    effectiveDays.find((d) => d.id === activeDayId) || effectiveDays[0];
+
+  // Expand the first selected slot (Breakfast by default when all 3 are selected)
+  const [expandedSlot, setExpandedSlot] = useState<MealSlot | null>(
+    orderedSlots[0] || 'breakfast'
+  );
+
+  const toggleSlot = (slot: MealSlot) => {
+    setExpandedSlot((prev) => (prev === slot ? null : slot));
+  };
+
+  const dayMap = daySlotDishes[activeDay.id] || {};
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-24 md:pb-16 space-y-5">
+      {/* Top toolbar */}
+      <div className="bg-white rounded-3xl p-4 sm:p-6 border border-[#E4DFD4] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-[24px] sm:text-[28px] font-bold tracking-tight text-[#181816] leading-tight">
+            Меню на неделю
+          </h1>
+          <p className="text-[14px] text-[#5F5C55] mt-0.5">
+            Режим: {getPrepLabel(prepDays)} ·{' '}
+            {orderedSlots.map((s) => MEAL_SLOT_LABELS[s].toLowerCase()).join(', ')}
+            {prefsSummary ? ` · ${prefsSummary}` : ''}
+          </p>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          {/* Prep cadence segmented control — fits cleanly on all phones */}
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#EAE5DA]">
+            {(
+              [
+                { v: '1', label: 'На день' },
+                { v: '2', label: 'На 2 дня' },
+                { v: '3', label: 'На 3 дня' },
+              ] as { v: PrepDaysOption; label: string }[]
+            ).map((opt) => {
+              const active = prepDays === opt.v;
+              return (
+                <button
+                  key={opt.v}
+                  type="button"
+                  onClick={() => onPrepDaysChange(opt.v)}
+                  className={`min-h-[42px] px-2.5 sm:px-3 rounded-xl text-[13px] font-semibold whitespace-nowrap transition cursor-pointer ${
+                    active
+                      ? 'bg-white text-[#181816] shadow-sm'
+                      : 'text-[#5F5C55] hover:text-[#181816]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={onLunchboxToggle}
+            className={`min-h-[46px] px-4 rounded-2xl border-2 text-[14px] font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap transition active:scale-[0.98] cursor-pointer ${
+              lunchbox
+                ? 'border-[#157A3B] bg-[#E6F5EB] text-[#115C2C]'
+                : 'border-[#E4DFD4] bg-white text-[#5F5C55] hover:text-[#181816]'
+            }`}
+          >
+            <Briefcase className="w-4 h-4 shrink-0" />
+            <span>Ссобойки</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Horizontal day switcher */}
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+        {effectiveDays.map((d) => {
+          const active = d.id === activeDay.id;
+          return (
+            <button
+              key={d.id}
+              type="button"
+              onClick={() => onSelectDay(d.id)}
+              className={`min-h-[46px] px-4 rounded-2xl text-[14px] font-semibold whitespace-nowrap shrink-0 border-2 transition cursor-pointer ${
+                active
+                  ? 'bg-[#181816] border-[#181816] text-white'
+                  : 'bg-white border-[#E4DFD4] text-[#5F5C55] hover:text-[#181816]'
+              }`}
+            >
+              {d.shortDay} · {d.day}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Sequential expandable meal-slot accordions: Завтрак -> Обед -> Ужин */}
+      <div className="space-y-3">
+        <div className="flex items-baseline justify-between gap-2 px-1">
+          <h2 className="font-display text-[20px] sm:text-[22px] font-bold text-[#181816]">
+            {activeDay.day}
+          </h2>
+          {activeDay.isBatchRepeat && activeDay.repeatFrom && (
+            <span className="text-[13px] font-medium text-[#157A3B]">
+              Можно взять заготовки дня «{activeDay.repeatFrom}»
+            </span>
+          )}
+        </div>
+
+        {orderedSlots.map((slot, slotIdx) => {
+          const chosen = getSlotRecipeOption(slot, dayMap[slot], activeDay.id);
+          const options = SLOT_RECIPE_OPTIONS[slot];
+          const isOpen = expandedSlot === slot;
+          const cookKey = `${activeDay.id}:${slot}`;
+          const isCooked = cookedIds.includes(cookKey);
+          const chosenMatch = getDishBasketMatch(chosen, items);
+
+          return (
+            <div
+              key={slot}
+              className={`bg-white rounded-3xl border-2 overflow-hidden transition ${
+                isOpen ? 'border-[#D95400]' : 'border-[#E4DFD4]'
+              }`}
+            >
+              {/* Accordion header — tap to expand/collapse */}
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                onClick={() => toggleSlot(slot)}
+                className="w-full min-h-[76px] p-4 sm:p-5 flex items-center justify-between gap-3 text-left cursor-pointer hover:bg-[#FAF8F4] transition"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-2xl overflow-hidden bg-[#EAE5DA] shrink-0">
+                    <Image
+                      src={chosen.image}
+                      alt={chosen.dish}
+                      fill
+                      sizes="64px"
+                      referrerPolicy="no-referrer"
+                      className="object-cover"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 text-[13px] font-bold text-[#D95400]">
+                      <span>
+                        {slotIdx + 1}. {MEAL_SLOT_LABELS[slot]}
+                      </span>
+                      <span className="text-[#5F5C55] font-medium inline-flex items-center gap-1 tabular-nums">
+                        <Clock className="w-3.5 h-3.5" />
+                        {chosen.time}
+                      </span>
+                      {isCooked && (
+                        <span className="text-[#157A3B] inline-flex items-center gap-1">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          Готово
+                        </span>
+                      )}
+                    </div>
+                    <div className="font-display text-[17px] sm:text-[18px] font-bold text-[#181816] leading-snug truncate mt-0.5">
+                      {chosen.dish}
+                    </div>
+                    <div className="text-[12px] text-[#5F5C55] mt-0.5">
+                      {chosenMatch.bought > 0
+                        ? `Куплено/дома: ${chosenMatch.bought} из ${chosenMatch.total}`
+                        : `Из вашей корзины: ${chosenMatch.ready} из ${chosenMatch.total}`}
+                    </div>
+                  </div>
+                </div>
+
+                <ChevronDown
+                  className={`w-5 h-5 text-[#5F5C55] shrink-0 transition-transform duration-200 ${
+                    isOpen ? 'rotate-180 text-[#D95400]' : ''
+                  }`}
+                />
+              </button>
+
+              {/* Expanded body: choose dish from bought products + open recipe */}
+              <AnimatePresence initial={false}>
+                {isOpen && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                    className="overflow-hidden"
+                  >
+                    <div className="px-4 sm:px-5 pb-5 pt-2 border-t border-[#EFECE5] space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div className="text-[13px] font-semibold text-[#5F5C55] inline-flex items-center gap-1.5">
+                          <ShoppingBasket className="w-4 h-4 text-[#157A3B]" />
+                          <span>
+                            Выберите, что приготовить на {MEAL_SLOT_LABELS[slot].toLowerCase()} из купленного
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onOpenSlotRecipe(activeDay.id, slot)}
+                          className="min-h-[44px] px-4 rounded-2xl bg-[#181816] hover:bg-[#2A2A27] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition active:scale-[0.98] cursor-pointer"
+                        >
+                          <Utensils className="w-4 h-4 shrink-0" />
+                          <span>Открыть рецепт</span>
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        {options.map((opt) => {
+                          const selected = opt.id === chosen.id;
+                          const match = getDishBasketMatch(opt, items);
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() =>
+                                onSelectSlotDish(activeDay.id, slot, opt.id)
+                              }
+                              className={`p-3 rounded-2xl border-2 text-left flex flex-col gap-2.5 transition active:scale-[0.99] cursor-pointer ${
+                                selected
+                                  ? 'border-[#D95400] bg-[#FFF7F1]'
+                                  : 'border-[#E4DFD4] bg-white hover:border-[#CFC8B8]'
+                              }`}
+                            >
+                              <div className="relative w-full aspect-[16/10] rounded-xl overflow-hidden bg-[#EAE5DA]">
+                                <Image
+                                  src={opt.image}
+                                  alt={opt.dish}
+                                  fill
+                                  sizes="(max-width: 768px) 100vw, 33vw"
+                                  referrerPolicy="no-referrer"
+                                  className="object-cover"
+                                />
+                                {selected && (
+                                  <span className="absolute top-2 right-2 w-7 h-7 rounded-full bg-[#D95400] text-white flex items-center justify-center shadow">
+                                    <Check className="w-4 h-4" strokeWidth={2.8} />
+                                  </span>
+                                )}
+                              </div>
+                              <div className="space-y-1 flex-1">
+                                <div className="text-[14px] font-bold text-[#181816] leading-snug">
+                                  {opt.dish}
+                                </div>
+                                <div className="text-[12px] text-[#5F5C55] leading-snug">
+                                  {opt.time} · {opt.portions}
+                                </div>
+                                <div
+                                  className={`text-[12px] font-semibold pt-0.5 ${
+                                    match.bought === match.total && match.total > 0
+                                      ? 'text-[#157A3B]'
+                                      : 'text-[#5F5C55]'
+                                  }`}
+                                >
+                                  {match.bought > 0
+                                    ? `Куплено/дома: ${match.bought} из ${match.total}`
+                                    : `Есть в списке: ${match.ready} из ${match.total}`}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {lunchbox && chosen.leftover && (
+                        <p className="text-[13px] font-medium text-[#157A3B] flex items-start gap-1.5 pt-1">
+                          <Briefcase className="w-4 h-4 shrink-0 mt-0.5" />
+                          <span>{chosen.leftover}</span>
+                        </p>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Compact week overview at bottom */}
+      <section className="space-y-3 pt-2">
+        <h3 className="font-display text-[17px] font-bold text-[#181816] px-1">
+          Вся неделя
+        </h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {effectiveDays.map((d) => {
+            const active = d.id === activeDay.id;
+            const dMap = daySlotDishes[d.id] || {};
+            return (
+              <button
+                key={d.id}
+                type="button"
+                onClick={() => {
+                  onSelectDay(d.id);
+                  setExpandedSlot(orderedSlots[0] || 'breakfast');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className={`p-4 rounded-2xl border-2 text-left space-y-2 transition cursor-pointer ${
+                  active
+                    ? 'bg-[#FFF7F1] border-[#D95400]'
+                    : 'bg-white border-[#E4DFD4] hover:border-[#CFC8B8]'
+                }`}
+              >
+                <div className="text-[13px] font-bold text-[#181816] flex items-center justify-between gap-2">
+                  <span>{d.day}</span>
+                  {d.isBatchRepeat && d.repeatFrom && (
+                    <span className="text-[11px] font-medium text-[#157A3B]">
+                      впрок
+                    </span>
+                  )}
+                </div>
+                <div className="space-y-1">
+                  {orderedSlots.map((slot) => {
+                    const rec = getSlotRecipeOption(slot, dMap[slot], d.id);
+                    return (
+                      <div
+                        key={slot}
+                        className="text-[12px] leading-snug flex items-baseline gap-1.5 min-w-0"
+                      >
+                        <span className="font-semibold text-[#D95400] shrink-0">
+                          {MEAL_SLOT_LABELS[slot]}:
+                        </span>
+                        <span className="text-[#5F5C55] truncate">{rec.dish}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+    </div>
+  );
+}

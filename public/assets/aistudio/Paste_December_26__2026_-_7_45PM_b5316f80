@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Батон — меню и корзина на неделю</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            baton: {
+              bg: '#F6F4EF',
+              card: '#FFFFFF',
+              ink: '#1A1A18',
+              muted: '#6E6B64',
+              accent: '#E85D04',
+              accentDark: '#C44B00',
+              soft: '#FFF1E6',
+              green: '#15803D',
+              greenSoft: '#DCFCE7',
+              line: '#E6E2D8',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #E8E4DB;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      color: #1A1A18;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* Плавная прокрутка без лишних полос внутри мобильного фрейма */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .tap-scale:active {
+      transform: scale(0.97);
+    }
+    .safe-bottom {
+      padding-bottom: max(14px, env(safe-area-inset-bottom));
+    }
+    @keyframes slideUp {
+      from { transform: translateY(100%); opacity: 0.4; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .animate-sheet {
+      animation: slideUp 0.22s ease-out forwards;
+    }
+    /* Кастомный ползунок бюджета в стиле Батона */
+    input[type="range"].baton-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 10px;
+      border-radius: 9999px;
+      outline: none;
+      background: linear-gradient(to right, #E85D04 0%, #E85D04 var(--val-pct, 30%), #E6E2D8 var(--val-pct, 30%), #E6E2D8 100%);
+    }
+    input[type="range"].baton-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 30px;
+      height: 30px;
+      border-radius: 9999px;
+      background: #FFFFFF;
+      border: 4px solid #E85D04;
+      box-shadow: 0 3px 10px rgba(232, 93, 4, 0.28);
+      cursor: pointer;
+    }
+    input[type="range"].baton-slider::-moz-range-thumb {
+      width: 30px;
+      height: 30px;
+      border-radius: 9999px;
+      background: #FFFFFF;
+      border: 4px solid #E85D04;
+      box-shadow: 0 3px 10px rgba(232, 93, 4, 0.28);
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex justify-center sm:py-6">
+
+  <!-- Мобильный контейнер (на десктопе выглядит как аккуратный экран телефона) -->
+  <div id="app" class="w-full max-w-[430px] bg-baton-bg min-h-screen sm:min-h-[820px] sm:max-h-[900px] sm:rounded-[34px] sm:shadow-2xl sm:border sm:border-black/10 flex flex-col relative overflow-hidden">
+
+    <!-- Верхняя шапка приложения -->
+    <header class="sticky top-0 z-30 bg-baton-bg/95 backdrop-blur-md border-b border-baton-line px-4 pt-4 pb-3">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-10 h-10 rounded-2xl bg-baton-ink text-white flex items-center justify-center text-xl shadow-sm shrink-0">
+            🥖
+          </div>
+          <div class="min-w-0">
+            <div class="text-[19px] font-black leading-none tracking-tight text-baton-ink">Батон</div>
+            <div class="text-[12px] font-medium text-baton-muted truncate">Меню и корзина на неделю</div>
+          </div>
+        </div>
+        <button id="headerActionBtn" onclick="goToApp('start')" class="hidden tap-scale px-3 py-2 rounded-xl bg-white border border-baton-line text-[13px] font-bold text-baton-ink shadow-sm shrink-0">
+          Изменить
+        </button>
+      </div>
+    </header>
+
+    <!-- Основной скроллируемый контент -->
+    <main class="flex-1 overflow-y-auto no-scrollbar px-4 pt-4 pb-28">
+
+      <!-- ===================================================== -->
+      <!-- ЭКРАН 0: БЫСТРЫЙ СТАРТ (БЕЗ РЕГИСТРАЦИИ)              -->
+      <!-- ===================================================== -->
+      <section id="view-start" class="space-y-4">
+        <div class="pt-1 pb-1">
+          <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-baton-soft text-baton-accent text-[12px] font-bold mb-2.5">
+            Без регистрации · 1-й день бесплатно
+          </div>
+          <h1 class="text-[28px] leading-[1.12] font-black tracking-tight text-baton-ink">
+            Что купить и приготовить на неделю, чтобы не переплатить
+          </h1>
+        </div>
+
+        <!-- Мини-виджет вопросов -->
+        <div class="bg-white rounded-3xl p-5 border border-baton-line shadow-sm space-y-6">
+          <!-- Шаг 1 (объединённый): Сколько человек + Ваш магазин -->
+          <div class="space-y-4">
+            <div class="text-[13px] font-bold text-baton-muted uppercase tracking-wide">1. Семья и ваш магазин</div>
+            <div class="grid grid-cols-3 gap-2" id="peopleOptions">
+              <button data-people="1" class="tap-scale py-3 px-2 rounded-2xl border-2 text-[15px] font-bold transition">1 чел</button>
+              <button data-people="2-3" class="tap-scale py-3 px-2 rounded-2xl border-2 text-[15px] font-bold transition">2–3 чел</button>
+              <button data-people="4+" class="tap-scale py-3 px-2 rounded-2xl border-2 text-[15px] font-bold transition">4+ чел</button>
+            </div>
+            <div class="flex flex-wrap gap-2" id="storeOptions">
+              <button data-store="Пятёрочка" class="tap-scale py-2.5 px-3.5 rounded-2xl border-2 text-[14px] font-bold transition">Пятёрочка</button>
+              <button data-store="Магнит" class="tap-scale py-2.5 px-3.5 rounded-2xl border-2 text-[14px] font-bold transition">Магнит</button>
+              <button data-store="Чижик" class="tap-scale py-2.5 px-3.5 rounded-2xl border-2 text-[14px] font-bold transition">Чижик</button>
+              <button data-store="Светофор" class="tap-scale py-2.5 px-3.5 rounded-2xl border-2 text-[14px] font-bold transition">Светофор</button>
+              <button data-store="Дикси" class="tap-scale py-2.5 px-3.5 rounded-2xl border-2 text-[14px] font-bold transition">Дикси</button>
+            </div>
+          </div>
+
+          <div class="border-t border-baton-line"></div>
+
+          <!-- Шаг 2: Красивый подбор бюджета на неделю -->
+          <div class="space-y-4">
+            <div class="text-center">
+              <div class="text-[13px] font-bold text-baton-muted uppercase tracking-wide mb-1">2. Бюджет на неделю</div>
+              <div class="text-[13px] text-baton-muted">Не будем предлагать то, что в него не влезет</div>
+            </div>
+
+            <!-- Крупная цифра бюджета с возможностью ручного ввода -->
+            <div class="text-center">
+              <button onclick="promptCustomBudget()" class="tap-scale inline-flex items-center justify-center gap-2 px-3 py-1 rounded-2xl hover:bg-baton-soft/60 transition">
+                <span id="budgetBigValue" class="text-[44px] leading-none font-black tracking-tight text-baton-accent">4 500 ₽</span>
+                <span class="text-xl text-baton-muted" title="Ввести свою сумму">✏️</span>
+              </button>
+              <div class="w-44 mx-auto border-b-2 border-dashed border-orange-200 mt-1.5 mb-2"></div>
+              <div id="budgetPerPerson" class="text-[13px] font-semibold text-baton-muted">≈ 2 250 ₽ на человека в неделю</div>
+            </div>
+
+            <!-- Живой уровень комфорта -->
+            <div class="text-center px-2">
+              <div id="budgetTierTitle" class="text-[18px] font-black text-baton-ink">Баланс</div>
+              <div id="budgetTierDesc" class="text-[13px] text-baton-muted mt-0.5">Сытная домашняя еда, курица, крупы, овощи и перекусы</div>
+            </div>
+
+            <!-- Красивый ползунок -->
+            <div class="pt-1">
+              <input id="budgetRange" type="range" min="2500" max="20000" step="250" value="4500" class="w-full baton-slider cursor-pointer">
+              <div class="flex justify-between text-[12px] font-bold text-baton-muted mt-2">
+                <div>
+                  <span id="budgetMinLabel">2 500 ₽</span>
+                  <div id="budgetMinHint" class="text-[11px] font-medium text-baton-muted/80">минимум на 2 чел</div>
+                </div>
+                <span class="self-start">20 000 ₽+</span>
+              </div>
+            </div>
+
+            <!-- Быстрые пресеты -->
+            <div class="grid grid-cols-3 gap-2" id="budgetOptions">
+              <button data-budget="3500" class="tap-scale py-2 px-2 rounded-2xl border-2 text-[13px] font-bold transition">3 500 ₽</button>
+              <button data-budget="6000" class="tap-scale py-2 px-2 rounded-2xl border-2 text-[13px] font-bold transition">6 000 ₽</button>
+              <button data-budget="9500" class="tap-scale py-2 px-2 rounded-2xl border-2 text-[13px] font-bold transition">9 500 ₽</button>
+            </div>
+
+            <!-- Карточка-вердикт (как зелёный блок в примере) -->
+            <div id="budgetVerdictBox" class="rounded-2xl bg-emerald-50/90 border border-emerald-200 p-4 flex items-start gap-3 transition">
+              <div id="budgetVerdictIcon" class="w-6 h-6 rounded-lg bg-emerald-600 text-white text-[13px] font-black flex items-center justify-center shrink-0 mt-0.5">✓</div>
+              <div>
+                <div id="budgetVerdictTitle" class="text-[15px] font-extrabold text-emerald-800">Хороший бюджет</div>
+                <div id="budgetVerdictDesc" class="text-[13px] text-emerald-900/80 leading-snug mt-0.5">Хватит с запасом — добавим больше свежих овощей и заготовок впрок.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="border-t border-baton-line"></div>
+
+          <!-- Шаг 3 -->
+          <div>
+            <div class="text-[13px] font-bold text-baton-muted uppercase tracking-wide mb-2.5">3. Как удобно готовить</div>
+            <div class="grid grid-cols-1 gap-2" id="prepOptions">
+              <button data-prep="2" class="tap-scale py-3 px-4 rounded-2xl border-2 text-left transition flex items-center justify-between">
+                <div>
+                  <div class="text-[15px] font-bold">Впрок на 2 дня</div>
+                  <div class="text-[12px] text-baton-muted">Оптимально: и свежо, и мало стоять у плиты</div>
+                </div>
+                <span class="text-lg">👍</span>
+              </button>
+              <button data-prep="3" class="tap-scale py-3 px-4 rounded-2xl border-2 text-left transition flex items-center justify-between">
+                <div>
+                  <div class="text-[15px] font-bold">Впрок на 3 дня</div>
+                  <div class="text-[12px] text-baton-muted">Максимальная экономия времени и продуктов</div>
+                </div>
+                <span class="text-lg">🍲</span>
+              </button>
+              <button data-prep="1" class="tap-scale py-3 px-4 rounded-2xl border-2 text-left transition flex items-center justify-between">
+                <div>
+                  <div class="text-[15px] font-bold">Каждый день свежее</div>
+                  <div class="text-[12px] text-baton-muted">Быстрые блюда до 25–30 минут</div>
+                </div>
+                <span class="text-lg">⚡️</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Тумблер ссобоек -->
+          <button onclick="toggleLunchbox()" id="startLunchboxBtn" class="tap-scale w-full py-3.5 px-4 rounded-2xl border-2 border-baton-line bg-baton-bg flex items-center justify-between transition">
+            <div class="text-left">
+              <div class="text-[15px] font-bold text-baton-ink">Брать с собой (ссобойки)</div>
+              <div class="text-[12px] text-baton-muted">Остатки ужина → в контейнер на завтра</div>
+            </div>
+            <div id="startLunchboxToggle" class="w-12 h-7 rounded-full bg-stone-300 p-1 transition flex items-center">
+              <div class="w-5 h-5 rounded-full bg-white shadow transition-transform"></div>
+            </div>
+          </button>
+
+          <!-- Живой расчёт до нажатия кнопки -->
+          <div class="rounded-2xl bg-baton-soft border border-orange-200 p-4 flex items-center justify-between gap-3">
+            <div>
+              <div class="text-[12px] font-bold text-baton-accent uppercase">Примерная корзина</div>
+              <div id="previewRange" class="text-[22px] font-black text-baton-ink leading-tight">4 100 – 4 550 ₽</div>
+              <div class="text-[12px] text-baton-muted">Запас ±10% · обновлено 2 дня назад</div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-[13px] font-bold text-baton-ink">7 дней</div>
+              <div class="text-[12px] text-baton-muted">1-й день открыт</div>
+            </div>
+          </div>
+
+          <button onclick="goToApp('list')" class="tap-scale w-full py-4 rounded-2xl bg-baton-accent hover:bg-baton-accentDark text-white text-[17px] font-extrabold shadow-lg shadow-orange-500/20 transition">
+            Показать список и меню →
+          </button>
+        </div>
+
+        <!-- Внутри рациона -->
+        <div class="bg-white rounded-3xl p-5 border border-baton-line shadow-sm space-y-3">
+          <h2 class="text-[18px] font-black text-baton-ink">Внутри рациона</h2>
+          <div class="grid grid-cols-1 gap-2.5 text-[14px]">
+            <div class="flex items-start gap-2.5 p-3 rounded-2xl bg-baton-bg">
+              <span class="text-lg leading-none">📅</span>
+              <div>
+                <div class="font-bold text-baton-ink">Планы питания на 7 дней</div>
+                <div class="text-[12px] text-baton-muted">Понятное меню на каждый день без лишней готовки</div>
+              </div>
+            </div>
+            <div class="flex items-start gap-2.5 p-3 rounded-2xl bg-baton-bg">
+              <span class="text-lg leading-none">🛒</span>
+              <div>
+                <div class="font-bold text-baton-ink">Умные списки покупок</div>
+                <div class="text-[12px] text-baton-muted">По отделам магазина, с учётом того, что уже есть дома</div>
+              </div>
+            </div>
+            <div class="flex items-start gap-2.5 p-3 rounded-2xl bg-baton-bg">
+              <span class="text-lg leading-none">💸</span>
+              <div>
+                <div class="font-bold text-baton-ink">Блюда под твой бюджет</div>
+                <div class="text-[12px] text-baton-muted">Корзина подстраивается под сумму и цены твоей сети</div>
+              </div>
+            </div>
+            <div class="flex items-start gap-2.5 p-3 rounded-2xl bg-baton-bg">
+              <span class="text-lg leading-none">🔄</span>
+              <div>
+                <div class="font-bold text-baton-ink">Мгновенные замены блюд</div>
+                <div class="text-[12px] text-baton-muted">Если продукта нет или не хочется — замена без поломки бюджета</div>
+              </div>
+            </div>
+            <div class="flex items-start gap-2.5 p-3 rounded-2xl bg-baton-bg">
+              <span class="text-lg leading-none">📸</span>
+              <div>
+                <div class="font-bold text-baton-ink">Полные рецепты с фотографиями</div>
+                <div class="text-[12px] text-baton-muted">Пошаговые инструкции из обычных домашних продуктов</div>
+              </div>
+            </div>
+            <div class="flex items-start gap-2.5 p-3 rounded-2xl bg-baton-bg">
+              <span class="text-lg leading-none">🚫</span>
+              <div>
+                <div class="font-bold text-baton-ink">Учёт аллергий и нелюбимых продуктов</div>
+                <div class="text-[12px] text-baton-muted">Исключаем всё лишнее из меню и списка покупок</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Приложение без установки -->
+        <div class="bg-baton-ink text-white rounded-3xl p-5 shadow-sm">
+          <div class="text-[12px] font-bold text-orange-300 uppercase tracking-wide mb-1">Удобно в магазине</div>
+          <h2 class="text-[19px] font-black leading-tight mb-2">Приложение без установки</h2>
+          <p class="text-[14px] text-white/80 leading-snug mb-4">
+            Рацион, списки покупок и рецепты открываются в приложении — в Telegram или в браузере телефона. Скачивать ничего не нужно.
+          </p>
+          <button onclick="goToApp('list')" class="tap-scale w-full py-3.5 rounded-2xl bg-white text-baton-ink text-[15px] font-extrabold">
+            Открыть список прямо сейчас
+          </button>
+        </div>
+
+        <!-- Короткое доверие без воды -->
+        <div class="bg-white rounded-3xl p-4 border border-baton-line text-[13px] text-baton-muted space-y-1.5">
+          <div class="font-bold text-baton-ink text-[14px]">Почему «Батон» работает честно:</div>
+          <div>• Одна пачка продуктов закрывает 2–3 блюда — ничего не гниёт.</div>
+          <div>• Нет в магазине курицы? Жмёте «Заменить» — бюджет не растёт.</div>
+          <div>• Список открывается без интернета даже в подвальном магазине.</div>
+        </div>
+      </section>
+
+      <!-- ===================================================== -->
+      <!-- ЭКРАН 1: УМНЫЙ СПИСОК ПОКУПОК (ГЛАВНЫЙ ЭКРАН)         -->
+      <!-- ===================================================== -->
+      <section id="view-list" class="hidden space-y-4">
+
+        <!-- Карточка итоговой суммы и прогресса -->
+        <div class="bg-baton-ink text-white rounded-3xl p-5 shadow-md">
+          <div class="flex items-start justify-between gap-2 mb-3">
+            <div>
+              <div class="text-[12px] font-semibold text-white/70">Итого к покупке (запас ±10%)</div>
+              <div id="listTotalRange" class="text-[28px] font-black leading-tight tracking-tight">4 150 – 4 600 ₽</div>
+              <div id="listMeta" class="text-[12px] text-white/70 mt-0.5">Пятёрочка · обновлено 2 дня назад</div>
+            </div>
+            <button onclick="copyListToClipboard()" class="tap-scale px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-[12px] font-bold shrink-0">
+              Скопировать
+            </button>
+          </div>
+
+          <!-- Прогресс сбора -->
+          <div class="mb-3">
+            <div class="flex justify-between text-[12px] font-semibold text-white/80 mb-1">
+              <span id="listProgressLabel">Отмечено 0 из 10 позиций</span>
+              <span id="savedAmountBadge" class="text-green-300 font-bold"></span>
+            </div>
+            <div class="w-full h-2.5 bg-white/15 rounded-full overflow-hidden">
+              <div id="listProgressBar" class="h-full bg-baton-accent rounded-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- Быстрые чекбоксы «Есть дома» (база) -->
+          <div class="pt-3 border-t border-white/15">
+            <div class="text-[12px] font-semibold text-white/70 mb-2">Уже есть дома (нажми, чтобы вычесть):</div>
+            <div id="homePantryChips" class="flex flex-wrap gap-1.5">
+              <!-- Рендерится из JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Индикатор офлайн-готовности и кнопка цены -->
+        <div class="flex items-center justify-between gap-2 px-1">
+          <div class="inline-flex items-center gap-1.5 text-[12px] font-semibold text-baton-green bg-baton-greenSoft px-2.5 py-1 rounded-full">
+            <span>●</span> Работает без интернета
+          </div>
+          <button onclick="reportPrice()" class="tap-scale text-[12px] font-semibold text-baton-muted underline underline-offset-2">
+            Цены не совпали?
+          </button>
+        </div>
+
+        <!-- Группы товаров по отделам -->
+        <div id="shoppingDepartments" class="space-y-4">
+          <!-- Рендерится из JS -->
+        </div>
+
+        <!-- Блок «Не покупать (уже есть дома)» -->
+        <div id="alreadyHaveBlock" class="hidden bg-white/70 rounded-3xl p-4 border border-dashed border-baton-line space-y-2">
+          <div class="text-[13px] font-bold text-baton-muted uppercase tracking-wide">Не покупать (есть дома)</div>
+          <div id="alreadyHaveList" class="space-y-2"></div>
+        </div>
+
+        <!-- Баннер перехода к полной неделе -->
+        <div class="bg-baton-soft rounded-3xl p-4 border border-orange-200 flex items-center justify-between gap-3">
+          <div>
+            <div class="text-[15px] font-extrabold text-baton-ink">Открыт бесплатный 1-й день</div>
+            <div class="text-[13px] text-baton-muted">Сохраните весь список на 7 дней</div>
+          </div>
+          <button onclick="goToApp('pay')" class="tap-scale px-4 py-3 rounded-2xl bg-baton-accent text-white text-[14px] font-extrabold shrink-0">
+            Вся неделя
+          </button>
+        </div>
+      </section>
+
+      <!-- ===================================================== -->
+      <!-- ЭКРАН 2: МЕНЮ НА НЕДЕЛЮ (С МЕХАНИКОЙ ПОВТОРОВ)        -->
+      <!-- ===================================================== -->
+      <section id="view-menu" class="hidden space-y-4">
+        <div class="bg-white rounded-3xl p-4 border border-baton-line shadow-sm">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div>
+              <h2 class="text-[20px] font-black text-baton-ink leading-tight">Меню на неделю</h2>
+              <div id="menuSubtitle" class="text-[13px] text-baton-muted">Режим: готовка впрок на 2 дня</div>
+            </div>
+            <button onclick="toggleLunchbox()" id="menuLunchboxBtn" class="tap-scale px-3 py-2 rounded-xl border text-[12px] font-bold shrink-0">
+              Ссобойки
+            </button>
+          </div>
+
+          <!-- Переключатель режима готовки прямо в меню -->
+          <div class="grid grid-cols-3 gap-1.5 bg-baton-bg p-1 rounded-2xl" id="menuPrepSwitch">
+            <button data-prep="1" class="py-2 rounded-xl text-[12px] font-bold transition">Каждый день</button>
+            <button data-prep="2" class="py-2 rounded-xl text-[12px] font-bold transition">На 2 дня</button>
+            <button data-prep="3" class="py-2 rounded-xl text-[12px] font-bold transition">На 3 дня</button>
+          </div>
+        </div>
+
+        <!-- Карточки дней -->
+        <div id="menuDaysList" class="space-y-3">
+          <!-- Рендерится из JS -->
+        </div>
+      </section>
+
+      <!-- ===================================================== -->
+      <!-- ЭКРАН 3: ЧТО ПРИГОТОВИТЬ СЕЙЧАС (БЫСТРЫЙ ЭКРАН)       -->
+      <!-- ===================================================== -->
+      <section id="view-now" class="hidden space-y-4">
+        <div class="bg-white rounded-3xl p-5 border border-baton-line shadow-sm">
+          <div class="text-[12px] font-bold text-baton-accent uppercase tracking-wide mb-1">Сегодня · Ужин</div>
+          <h2 id="nowDishTitle" class="text-[24px] font-black text-baton-ink leading-tight mb-2">
+            Котлеты из фарша с гречкой
+          </h2>
+          <div class="flex flex-wrap gap-2 mb-4">
+            <span class="px-3 py-1 rounded-full bg-baton-bg text-[13px] font-bold">⏱ 25 минут</span>
+            <span class="px-3 py-1 rounded-full bg-baton-bg text-[13px] font-bold">🍲 Хватит на 2 ужина</span>
+            <span id="nowLunchTag" class="px-3 py-1 rounded-full bg-baton-greenSoft text-baton-green text-[13px] font-bold">
+              🍱 В контейнер на завтра
+            </span>
+          </div>
+
+          <div class="space-y-2.5 text-[15px] leading-snug text-baton-ink mb-5">
+            <div class="p-3 rounded-2xl bg-baton-bg flex gap-3">
+              <span class="w-6 h-6 rounded-full bg-baton-ink text-white text-[12px] font-bold flex items-center justify-center shrink-0">1</span>
+              <span>Промой <b>гречку</b>, залей водой 1:2, посоли и поставь на тихий огонь на 15 минут.</span>
+            </div>
+            <div class="p-3 rounded-2xl bg-baton-bg flex gap-3">
+              <span class="w-6 h-6 rounded-full bg-baton-ink text-white text-[12px] font-bold flex items-center justify-center shrink-0">2</span>
+              <span>Смешай <b>фарш</b>, мелко нарезанный лук и 1 яйцо. Сформируй 6–8 котлет.</span>
+            </div>
+            <div class="p-3 rounded-2xl bg-baton-bg flex gap-3">
+              <span class="w-6 h-6 rounded-full bg-baton-ink text-white text-[12px] font-bold flex items-center justify-center shrink-0">3</span>
+              <span>Обжарь по 4 минуты с каждой стороны, накрой крышкой и дотуши 5 минут.</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="showToast('Отлично! Отметили ужин как готовый')" class="tap-scale py-3.5 rounded-2xl bg-baton-green text-white text-[15px] font-bold">
+              Приготовил(а)
+            </button>
+            <button onclick="openNowSwap()" class="tap-scale py-3.5 rounded-2xl bg-baton-bg border border-baton-line text-baton-ink text-[15px] font-bold">
+              Не хочу это
+            </button>
+          </div>
+        </div>
+
+        <!-- Копилка экономии -->
+        <div class="bg-white rounded-3xl p-4 border border-baton-line shadow-sm">
+          <div class="text-[12px] font-bold text-baton-muted uppercase tracking-wide mb-1">Копилка экономии за неделю</div>
+          <div class="flex items-end justify-between">
+            <div>
+              <div id="savingsValue" class="text-[26px] font-black text-baton-green leading-none">~680 ₽</div>
+              <div class="text-[12px] text-baton-muted mt-1">за счёт «есть дома» и без лишних покупок</div>
+            </div>
+            <button onclick="goToApp('pay')" class="tap-scale px-3.5 py-2.5 rounded-2xl bg-baton-soft text-baton-accent text-[13px] font-extrabold">
+              Открыть всю неделю
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================== -->
+      <!-- ЭКРАН 4: ОПЛАТА (РАЗОВЫЙ ПЛАН + ПОДПИСКА)             -->
+      <!-- ===================================================== -->
+      <section id="view-pay" class="hidden space-y-4">
+        <div class="bg-white rounded-3xl p-5 border border-baton-line shadow-sm">
+          <button onclick="goToApp('list')" class="tap-scale text-[14px] font-bold text-baton-muted mb-3 inline-flex items-center gap-1">
+            ← Назад к списку
+          </button>
+          <h2 class="text-[24px] font-black text-baton-ink leading-tight mb-1.5">
+            Сохранить план на всю неделю
+          </h2>
+          <p class="text-[14px] text-baton-muted mb-4">
+            Подписка отбивается за 1–2 похода в магазин — вы не покупаете лишнее.
+          </p>
+
+          <div class="space-y-3 mb-5">
+            <!-- Разовый план -->
+            <button onclick="selectPlan('once')" id="planOnce" class="tap-scale w-full p-4 rounded-2xl border-2 border-baton-line text-left transition flex items-center justify-between">
+              <div>
+                <div class="text-[16px] font-extrabold text-baton-ink">Разовый план на неделю</div>
+                <div class="text-[13px] text-baton-muted">Купил, получил в Telegram, забыл</div>
+              </div>
+              <div class="text-right shrink-0 ml-2">
+                <div class="text-[20px] font-black text-baton-ink">149 ₽</div>
+                <div class="text-[11px] font-semibold text-baton-muted">без продлений</div>
+              </div>
+            </button>
+
+            <!-- Подписка -->
+            <button onclick="selectPlan('sub')" id="planSub" class="tap-scale w-full p-4 rounded-2xl border-2 border-baton-accent bg-baton-soft text-left transition flex items-center justify-between relative">
+              <div>
+                <div class="inline-block px-2 py-0.5 rounded-full bg-baton-accent text-white text-[10px] font-extrabold uppercase mb-1">Выгоднее в 2 раза</div>
+                <div class="text-[16px] font-extrabold text-baton-ink">Подписка на месяц</div>
+                <div class="text-[13px] text-baton-muted">4 недели + повторы + напоминания</div>
+              </div>
+              <div class="text-right shrink-0 ml-2">
+                <div class="text-[20px] font-black text-baton-ink">299 ₽</div>
+                <div class="text-[11px] font-semibold text-baton-accent">~75 ₽ / неделя</div>
+              </div>
+            </button>
+          </div>
+
+          <button onclick="confirmPayment()" class="tap-scale w-full py-4 rounded-2xl bg-baton-accent hover:bg-baton-accentDark text-white text-[17px] font-extrabold shadow-lg shadow-orange-500/20">
+            Оплатить и получить в Telegram
+          </button>
+    // Хелпер расчёта цены с учётом выбранного бюджета
+    function formatRub(num) {
+      return Math.round(num).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' ₽';
+    }
+
+    function calcBaseBudget() {
+      const low = Math.round((state.budget * 0.92) / 50) * 50;
+      const high = Math.round((state.budget * 1.06) / 50) * 50;
+      return { low, high };
+    }
+
+    function getPeopleCount() {
+      if (state.people === '1') return 1;
+      if (state.people === '4+') return 4;
+      return 2;
+    }
+
+    function promptCustomBudget() {
+      const val = window.prompt('Введите бюджет на неделю в рублях (от 2 500 до 30 000):', state.budget);
+      if (val === null) return;
+      const num = parseInt(val.replace(/\D/g, ''), 10);
+      if (!isNaN(num) && num >= 2000 && num <= 50000) {
+        state.budget = num;
+        renderStartControls();
+      } else {
+        showToast('Введите сумму от 2 000 до 50 000 ₽');
+      }
+    }
+
+    // ==============================
+    // НАВИГАЦИЯ И РЕНДЕР
+    // ==============================
+    function goToApp(view) {
+      state.view = view;
+      ['start', 'list', 'menu', 'now', 'pay'].forEach(v => {
+        const el = document.getElementById(`view-${v}`);
+        if (el) el.classList.toggle('hidden', v !== view);
+      });
+
+      const showNav = view !== 'start' && view !== 'pay';
+      document.getElementById('bottomNav').classList.toggle('hidden', !showNav);
+      document.getElementById('headerActionBtn').classList.toggle('hidden', view === 'start');
+
+      document.querySelectorAll('#bottomNav button[data-nav]').forEach(btn => {
+        const active = btn.dataset.nav === view;
+        btn.className = active
+          ? 'tap-scale py-2.5 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition bg-baton-soft text-baton-accent'
+          : 'tap-scale py-2.5 rounded-2xl flex flex-col items-center justify-center gap-0.5 transition text-baton-muted';
+      });
+
+      const mainEl = document.querySelector('main');
+      if (mainEl) mainEl.scrollTop = 0;
+      renderAll();
+    }
+
+    function renderAll() {
+      renderStartControls();
+      renderShoppingList();
+      renderMenu();
+      renderNow();
+    }
+
+    function renderStartControls() {
+      document.querySelectorAll('#peopleOptions button').forEach(btn => {
+        const active = btn.dataset.people === state.people;
+        btn.className = active
+          ? 'tap-scale py-3 px-2 rounded-2xl border-2 border-baton-accent bg-baton-soft text-baton-accent text-[15px] font-extrabold transition'
+          : 'tap-scale py-3 px-2 rounded-2xl border-2 border-baton-line bg-white text-baton-ink text-[15px] font-bold transition';
+      });
+
+      document.querySelectorAll('#storeOptions button').forEach(btn => {
+        const active = btn.dataset.store === state.store;
+        btn.className = active
+          ? 'tap-scale py-2.5 px-3.5 rounded-2xl border-2 border-baton-accent bg-baton-soft text-baton-accent text-[14px] font-extrabold transition'
+          : 'tap-scale py-2.5 px-3.5 rounded-2xl border-2 border-baton-line bg-white text-baton-ink text-[14px] font-bold transition';
+      });
+
+      document.querySelectorAll('#budgetOptions button').forEach(btn => {
+        const active = Number(btn.dataset.budget) === state.budget;
+        btn.className = active
+          ? 'tap-scale py-2 px-2 rounded-2xl border-2 border-baton-accent bg-baton-soft text-baton-accent text-[13px] font-extrabold transition'
+          : 'tap-scale py-2 px-2 rounded-2xl border-2 border-baton-line bg-white text-baton-ink text-[13px] font-bold transition';
+      });
+
+      document.querySelectorAll('#prepOptions button').forEach(btn => {
+        const active = btn.dataset.prep === state.prepDays;
+        btn.className = active
+          ? 'tap-scale py-3 px-4 rounded-2xl border-2 border-baton-accent bg-baton-soft text-left transition flex items-center justify-between'
+          : 'tap-scale py-3 px-4 rounded-2xl border-2 border-baton-line bg-white text-left transition flex items-center justify-between';
+      });
+
+      const budgetRange = document.getElementById('budgetRange');
+      const budgetBigValue = document.getElementById('budgetBigValue');
+      const budgetPerPerson = document.getElementById('budgetPerPerson');
+      const budgetTierTitle = document.getElementById('budgetTierTitle');
+      const budgetTierDesc = document.getElementById('budgetTierDesc');
+      const budgetVerdictBox = document.getElementById('budgetVerdictBox');
+      const budgetVerdictIcon = document.getElementById('budgetVerdictIcon');
+      const budgetVerdictTitle = document.getElementById('budgetVerdictTitle');
+      const budgetVerdictDesc = document.getElementById('budgetVerdictDesc');
+      const budgetMinHint = document.getElementById('budgetMinHint');
+
+      const peopleNum = getPeopleCount();
+      const perPerson = Math.round((state.budget / peopleNum) / 50) * 50;
+
+      if (budgetBigValue) budgetBigValue.textContent = formatRub(state.budget);
+      if (budgetPerPerson) budgetPerPerson.textContent = `≈ ${formatRub(perPerson)} на человека в неделю`;
+      if (budgetMinHint) budgetMinHint.textContent = `минимум на ${peopleNum} чел`;
+
+      if (budgetRange) {
+        const min = Number(budgetRange.min);
+        const max = Number(budgetRange.max);
+        const clamped = Math.min(max, Math.max(min, state.budget));
+        budgetRange.value = clamped;
+        const pct = ((clamped - min) / (max - min)) * 100;
+        budgetRange.style.setProperty('--val-pct', `${pct}%`);
+      }
+
+      // Динамический уровень бюджета и подсказка
+      if (perPerson < 1600) {
+        if (budgetTierTitle) budgetTierTitle.textContent = 'Экономно';
+        if (budgetTierDesc) budgetTierDesc.textContent = 'Простые сытные блюда из круп, картофеля, яиц и курицы';
+        if (budgetVerdictBox) budgetVerdictBox.className = 'rounded-2xl bg-amber-50 border border-amber-200 p-4 flex items-start gap-3 transition';
+        if (budgetVerdictIcon) { budgetVerdictIcon.className = 'w-6 h-6 rounded-lg bg-amber-500 text-white text-[13px] font-black flex items-center justify-center shrink-0 mt-0.5'; budgetVerdictIcon.textContent = '!'; }
+        if (budgetVerdictTitle) { budgetVerdictTitle.className = 'text-[15px] font-extrabold text-amber-900'; budgetVerdictTitle.textContent = 'Впритык'; }
+        if (budgetVerdictDesc) { budgetVerdictDesc.className = 'text-[13px] text-amber-900/80 leading-snug mt-0.5'; budgetVerdictDesc.textContent = 'Уложимся за счёт готовки впрок и самых выгодных позиций в ' + state.store + '.'; }
+      } else if (perPerson < 3200) {
+        if (budgetTierTitle) budgetTierTitle.textContent = 'Баланс';
+        if (budgetTierDesc) budgetTierDesc.textContent = 'Домашнее меню на каждый день без переплат и лишних продуктов';
+        if (budgetVerdictBox) budgetVerdictBox.className = 'rounded-2xl bg-emerald-50/90 border border-emerald-200 p-4 flex items-start gap-3 transition';
+        if (budgetVerdictIcon) { budgetVerdictIcon.className = 'w-6 h-6 rounded-lg bg-emerald-600 text-white text-[13px] font-black flex items-center justify-center shrink-0 mt-0.5'; budgetVerdictIcon.textContent = '✓'; }
+        if (budgetVerdictTitle) { budgetVerdictTitle.className = 'text-[15px] font-extrabold text-emerald-800'; budgetVerdictTitle.textContent = 'Хороший бюджет'; }
+        if (budgetVerdictDesc) { budgetVerdictDesc.className = 'text-[13px] text-emerald-900/80 leading-snug mt-0.5'; budgetVerdictDesc.textContent = 'Хватит и на сытные ужины, и на перекусы с собой.'; }
+      } else {
+        if (budgetTierTitle) budgetTierTitle.textContent = 'Комфортно';
+        if (budgetTierDesc) budgetTierDesc.textContent = 'Больше разнообразия, рыба, фрукты и заготовки без оглядки';
+        if (budgetVerdictBox) budgetVerdictBox.className = 'rounded-2xl bg-emerald-50/90 border border-emerald-200 p-4 flex items-start gap-3 transition';
+        if (budgetVerdictIcon) { budgetVerdictIcon.className = 'w-6 h-6 rounded-lg bg-emerald-600 text-white text-[13px] font-black flex items-center justify-center shrink-0 mt-0.5'; budgetVerdictIcon.textContent = '✓'; }
+        if (budgetVerdictTitle) { budgetVerdictTitle.className = 'text-[15px] font-extrabold text-emerald-800'; budgetVerdictTitle.textContent = 'Отличный бюджет'; }
+        if (budgetVerdictDesc) { budgetVerdictDesc.className = 'text-[13px] text-emerald-900/80 leading-snug mt-0.5'; budgetVerdictDesc.textContent = 'Хватит с запасом — сможем добавить рыбу, фрукты и заготовки впрок.'; }
+      }
+
+      const toggleEl = document.getElementById('startLunchboxToggle');
+      if (toggleEl) {
+        toggleEl.className = state.lunchbox
+          ? 'w-12 h-7 rounded-full bg-baton-green p-1 transition flex items-center justify-end'
+          : 'w-12 h-7 rounded-full bg-stone-300 p-1 transition flex items-center justify-start';
+      }
+
+      const { low, high } = calcBaseBudget();
+      const previewRange = document.getElementById('previewRange');
+      if (previewRange) previewRange.textContent = `${formatRub(low)} – ${formatRub(high)}`;
+    }
+
+    function renderShoppingList() {
+      const pantryEl = document.getElementById('homePantryChips');
+      pantryEl.innerHTML = state.pantryOptions.map(name => {
+        const active = state.pantryHome.includes(name);
+        return `
+          <button onclick="togglePantry('${name}')" class="tap-scale px-2.5 py-1.5 rounded-xl text-[12px] font-bold transition ${active ? 'bg-baton-green text-white' : 'bg-white/15 text-white/90 hover:bg-white/25'}">
+            ${active ? '✓ ' : '+ '}${name}
+          </button>
+        `;
+      }).join('');
+
+      const activeItems = state.items.filter(i => !i.inHome);
+      const homeItems = state.items.filter(i => i.inHome);
+      const checkedCount = activeItems.filter(i => i.checked).length;
+      const pct = activeItems.length ? Math.round((checkedCount / activeItems.length) * 100) : 100;
+
+      const sMult = STORE_MULTIPLIERS[state.store] || 1;
+      const savedByHome = homeItems.reduce((sum, i) => sum + Math.round(i.price * sMult), 0);
+      const { low, high } = calcBaseBudget();
+      const adjLow = Math.max(0, low - savedByHome);
+      const adjHigh = Math.max(0, high - savedByHome);
+
+      document.getElementById('listTotalRange').textContent = `${formatRub(adjLow)} – ${formatRub(adjHigh)}`;
+      document.getElementById('listMeta').textContent = `${state.store} · обновлено 2 дня назад`;
+      document.getElementById('listProgressLabel').textContent = `Отмечено ${checkedCount} из ${activeItems.length} позиций`;
+      document.getElementById('listProgressBar').style.width = `${pct}%`;
+      document.getElementById('savedAmountBadge').textContent = savedByHome > 0 ? `−${formatRub(savedByHome)} (дома)` : '';
+      document.getElementById('savingsValue').textContent = `~${formatRub(680 + savedByHome)}`;
+
+      // Группировка по отделам
+      const depts = [...new Set(activeItems.map(i => i.dept))];
+      const deptContainer = document.getElementById('shoppingDepartments');
+      deptContainer.innerHTML = depts.map(dept => {
+        const list = activeItems.filter(i => i.dept === dept);
+        return `
+          <div class="bg-white rounded-3xl p-4 border border-baton-line shadow-sm">
+            <div class="text-[13px] font-extrabold text-baton-muted uppercase tracking-wide mb-3">${dept}</div>
+            <div class="space-y-3">
+              ${list.map(item => `
+                <div class="flex items-start gap-3 pb-3 last:pb-0 border-b last:border-b-0 border-baton-line/70">
+                  <button onclick="toggleItemCheck('${item.id}')" class="tap-scale mt-0.5 w-7 h-7 rounded-xl border-2 flex items-center justify-center shrink-0 transition ${item.checked ? 'bg-baton-green border-baton-green text-white' : 'border-stone-300 bg-white'}">
+                    ${item.checked ? '✓' : ''}
+                  </button>
+                  <div class="flex-1 min-w-0">
+                    <div class="flex items-start justify-between gap-2">
+                      <div class="text-[16px] font-extrabold leading-snug ${item.checked ? 'line-through text-baton-muted' : 'text-baton-ink'}">${item.name}</div>
+                      <div class="text-[14px] font-black text-baton-ink shrink-0">~${Math.round(item.price * sMult)} ₽</div>
+                    </div>
+                    <div class="text-[13px] text-baton-muted mt-0.5">${item.unit} · ${item.usage}</div>
+                    <div class="flex flex-wrap gap-2 mt-2">
+                      <button onclick="markInHome('${item.id}')" class="tap-scale px-2.5 py-1 rounded-xl bg-baton-bg text-[12px] font-bold text-baton-muted hover:text-baton-ink">
+                        Уже есть дома
+                      </button>
+                      ${item.swaps && item.swaps.length ? `
+                        <button onclick="openSwapModal('${item.id}')" class="tap-scale px-2.5 py-1 rounded-xl bg-baton-soft text-[12px] font-bold text-baton-accent">
+                          Заменить
+                        </button>
+                      ` : ''}
+                    </div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const alreadyBlock = document.getElementById('alreadyHaveBlock');
+      const alreadyList = document.getElementById('alreadyHaveList');
+      if (homeItems.length > 0) {
+        alreadyBlock.classList.remove('hidden');
+        alreadyList.innerHTML = homeItems.map(item => `
+          <div class="flex items-center justify-between gap-2 py-1.5">
+            <span class="text-[14px] text-baton-muted line-through">${item.name} (${item.unit})</span>
+            <button onclick="restoreItem('${item.id}')" class="text-[12px] font-bold text-baton-accent">Вернуть</button>
+          </div>
+        `).join('');
+      } else {
+        alreadyBlock.classList.add('hidden');
+      }
+    }
+
+    function renderMenu() {
+      const prepLabel = state.prepDays === '1' ? 'каждый день свежее' : `готовка впрок на ${state.prepDays} дня`;
+      document.getElementById('menuSubtitle').textContent = `Режим: ${prepLabel}`;
+
+      const mlBtn = document.getElementById('menuLunchboxBtn');
+      mlBtn.className = state.lunchbox
+        ? 'tap-scale px-3 py-2 rounded-xl border border-baton-green bg-baton-greenSoft text-baton-green text-[12px] font-bold shrink-0'
+        : 'tap-scale px-3 py-2 rounded-xl border border-baton-line bg-white text-baton-muted text-[12px] font-bold shrink-0';
+
+      document.querySelectorAll('#menuPrepSwitch button').forEach(btn => {
+        const active = btn.dataset.prep === state.prepDays;
+        btn.className = active
+          ? 'py-2 rounded-xl text-[12px] font-extrabold bg-white text-baton-ink shadow-sm transition'
+          : 'py-2 rounded-xl text-[12px] font-bold text-baton-muted transition';
+      });
+
+      const listEl = document.getElementById('menuDaysList');
+      listEl.innerHTML = state.menuDays.map(d => {
+        if (d.locked) {
+          return `
+            <div class="bg-white/70 rounded-3xl p-4 border border-dashed border-baton-line flex items-center justify-between gap-3">
+              <div>
+                <div class="text-[12px] font-extrabold text-baton-muted uppercase">${d.day}</div>
+                <div class="text-[16px] font-bold text-baton-muted">${d.dish}</div>
+              </div>
+              <button onclick="goToApp('pay')" class="tap-scale px-3.5 py-2 rounded-xl bg-baton-soft text-baton-accent text-[13px] font-extrabold shrink-0">
+                Открыть
+              </button>
+            </div>
+          `;
+        }
+        return `
+          <div class="bg-white rounded-3xl p-4 border border-baton-line shadow-sm">
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <div class="text-[12px] font-extrabold text-baton-accent uppercase">${d.day}</div>
+              <div class="text-[12px] font-bold text-baton-muted">${d.time} · ${d.portions}</div>
+            </div>
+            <div class="text-[18px] font-black text-baton-ink leading-snug mb-2">${d.dish}</div>
+            ${state.lunchbox && d.leftover ? `<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-baton-greenSoft text-baton-green text-[12px] font-bold mb-3">🍱 ${d.leftover}</div>` : ''}
+            <div class="flex gap-2">
+              <button onclick="goToApp('now')" class="tap-scale flex-1 py-2.5 rounded-xl bg-baton-bg text-baton-ink text-[13px] font-bold">Рецепт</button>
+              <button onclick="openSwapModal('mince')" class="tap-scale flex-1 py-2.5 rounded-xl bg-baton-soft text-baton-accent text-[13px] font-bold">Заменить</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderNow() {
+      document.getElementById('nowLunchTag').classList.toggle('hidden', !state.lunchbox);
+    }
+
+    // ==============================
+    // ОБРАБОТЧИКИ ДЕЙСТВИЙ
+    // ==============================
+    function toggleLunchbox() {
+      state.lunchbox = !state.lunchbox;
+      renderAll();
+      showToast(state.lunchbox ? 'Включили ссобойки: остатки ужина → в контейнер' : 'Режим ссобоек выключен');
+    }
+
+    function togglePantry(name) {
+      if (state.pantryHome.includes(name)) {
+        state.pantryHome = state.pantryHome.filter(x => x !== name);
+      } else {
+        state.pantryHome.push(name);
+      }
+      renderShoppingList();
+      showToast(`Обновили базовые продукты: ${name}`);
+    }
+
+    function toggleItemCheck(id) {
+      const item = state.items.find(i => i.id === id);
+      if (item) {
+        item.checked = !item.checked;
+        renderShoppingList();
+        saveOffline();
+      }
+    }
+
+    function markInHome(id) {
+      const item = state.items.find(i => i.id === id);
+      if (item) {
+        item.inHome = true;
+        renderShoppingList();
+        saveOffline();
+        showToast(`«${item.name}» убрали — сумма пересчитана`);
+      }
+    }
+
+    function restoreItem(id) {
+      const item = state.items.find(i => i.id === id);
+      if (item) {
+        item.inHome = false;
+        renderShoppingList();
+        saveOffline();
+      }
+    }
+
+    function openSwapModal(id) {
+      const item = state.items.find(i => i.id === id);
+      if (!item || !item.swaps || item.swaps.length === 0) return;
+
+      document.getElementById('swapModalTitle').textContent = `Заменить: ${item.name}`;
+      const listEl = document.getElementById('swapOptionsList');
+      listEl.innerHTML = item.swaps.map((sw, idx) => `
+        <button onclick="applySwap('${item.id}', ${idx})" class="tap-scale w-full p-4 rounded-2xl bg-baton-bg border border-baton-line hover:border-baton-accent text-left flex items-center justify-between transition">
+          <div>
+            <div class="text-[16px] font-bold text-baton-ink">${sw.name}</div>
+            <div class="text-[13px] text-baton-muted">${sw.unit} · бюджет не вырастет</div>
+          </div>
+          <div class="text-[15px] font-black text-baton-accent shrink-0 ml-2">~${sw.price} ₽</div>
+        </button>
+      `).join('');
+
+      document.getElementById('swapModal').classList.remove('hidden');
+    }
+
+    function applySwap(id, swapIdx) {
+      const item = state.items.find(i => i.id === id);
+      if (!item) return;
+      const chosen = item.swaps[swapIdx];
+      const old = { name: item.name, unit: item.unit, price: item.price };
+      item.name = chosen.name;
+      item.unit = chosen.unit;
+      item.price = chosen.price;
+      item.swaps[swapIdx] = old;
+
+      closeSwapModal();
+      renderShoppingList();
+      saveOffline();
+      showToast(`Заменили на: ${item.name}`);
+    }
+
+    function closeSwapModal() {
+      document.getElementById('swapModal').classList.add('hidden');
+    }
+
+    function openNowSwap() {
+      showToast('Подобрали быстрый аналог: Паста с курицей за 20 мин');
+      document.getElementById('nowDishTitle').textContent = 'Паста с курицей и луком';
+    }
+
+    function selectPlan(plan) {
+      state.selectedPlan = plan;
+      const onceBtn = document.getElementById('planOnce');
+      const subBtn = document.getElementById('planSub');
+      if (plan === 'once') {
+        onceBtn.className = 'tap-scale w-full p-4 rounded-2xl border-2 border-baton-accent bg-baton-soft text-left transition flex items-center justify-between';
+        subBtn.className = 'tap-scale w-full p-4 rounded-2xl border-2 border-baton-line bg-white text-left transition flex items-center justify-between';
+      } else {
+        subBtn.className = 'tap-scale w-full p-4 rounded-2xl border-2 border-baton-accent bg-baton-soft text-left transition flex items-center justify-between';
+        onceBtn.className = 'tap-scale w-full p-4 rounded-2xl border-2 border-baton-line bg-white text-left transition flex items-center justify-between';
+      }
+    }
+
+    function confirmPayment() {
+      state.menuDays.forEach(d => d.locked = false);
+      showToast('Готово! Вся неделя открыта в демо-режиме 🎉');
+      goToApp('menu');
+    }
+
+    function reportPrice() {
+      showToast('Спасибо! Отметили для перепроверки цен в ' + state.store);
+    }
+
+    function copyListToClipboard() {
+      const lines = state.items
+        .filter(i => !i.inHome)
+        .map(i => `${i.checked ? '☑' : '☐'} ${i.name} — ${i.unit}`);
+      const text = `Список «Батон» (${state.store}):\n` + lines.join('\n');
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      showToast('Список скопирован — можно кинуть в Избранное!');
+    }
+
+    let toastTimer;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    function saveOffline() {
+      try {
+        localStorage.setItem('baton_mvp_state', JSON.stringify({
+          people: state.people,
+          store: state.store,
+          prepDays: state.prepDays,
+          lunchbox: state.lunchbox
+        }));
+      } catch (e) {}
+    }
+
+    // Навешивание обработчиков на кнопки выбора
+    document.querySelectorAll('#peopleOptions button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.people = btn.dataset.people;
+        renderAll();
+      });
+    });
+
+    document.querySelectorAll('#storeOptions button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.store = btn.dataset.store;
+        renderAll();
+      });
+    });
+
+    document.querySelectorAll('#budgetOptions button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.budget = Number(btn.dataset.budget);
+        renderAll();
+      });
+    });
+
+    const budgetRangeInput = document.getElementById('budgetRange');
+    if (budgetRangeInput) {
+      budgetRangeInput.addEventListener('input', (e) => {
+        state.budget = Number(e.target.value);
+        renderStartControls();
+      });
+    }
+
+    document.querySelectorAll('#prepOptions button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.prepDays = btn.dataset.prep;
+        renderAll();
+      });
+    });
+
+    document.querySelectorAll('#menuPrepSwitch button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.prepDays = btn.dataset.prep;
+        renderMenu();
+      });
+    });
+
+    // Закрытие модалки по клику на фон
+    document.getElementById('swapModal').addEventListener('click', (e) => {
+      if (e.target.id === 'swapModal') closeSwapModal();
+    });
+
+    // Инициализация
+    renderAll();
+  </script>
+</body>
+</html>
