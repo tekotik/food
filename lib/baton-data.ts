@@ -1,6 +1,6 @@
 export const PAYWALL_ENABLED = false;
 
-export type AppView = 'start' | 'setup' | 'list' | 'menu' | 'now' | 'pay';
+export type AppView = 'start' | 'setup' | 'list' | 'menu' | 'now' | 'earned' | 'pay';
 
 export type PeopleOption = '1' | '2' | '3' | '4' | '5' | '6';
 export type PortionSize = 'small' | 'regular' | 'large';
@@ -40,6 +40,13 @@ export type StoreName =
   | 'Семишагофф'
   | 'Чижик';
 export type PlanType = 'once' | 'sub';
+
+export interface EarnedHistoryEntry {
+  id: string;
+  date: string;
+  amount: number;
+  reason: string;
+}
 
 export interface SwapOption {
   name: string;
@@ -144,6 +151,11 @@ export interface BatonState {
   cookedIds: string[];
   items: ShoppingItem[];
   menuDays: MenuDay[];
+  earnedBalance: number;
+  earnedHistory: EarnedHistoryEntry[];
+  earnedBaselineTotal: number | null;
+  earnedLastDepositSnapshot: number | null;
+  earnedLastActionReason: string | null;
 }
 
 export const STORE_LIST: StoreName[] = [
@@ -2947,5 +2959,91 @@ export function createInitialState(): BatonState {
       steps: [...d.steps],
       swaps: d.swaps.map((sw) => ({ ...sw })),
     })),
+    earnedBalance: 0,
+    earnedHistory: [],
+    earnedBaselineTotal: null,
+    earnedLastDepositSnapshot: null,
+    earnedLastActionReason: null,
   };
+}
+
+export const SHOPOCLICK_SPB_STORES: StoreName[] = [
+  'Ашан',
+  'Верный',
+  'Дикси',
+  'Лента',
+  'Магнит',
+  'Метро',
+  'Монетка',
+  'Перекрёсток',
+  'Пятёрочка',
+];
+
+export function getActiveBasketTotal(
+  items: ShoppingItem[],
+  store: StoreName,
+  people: PeopleOption | number = 2
+): number {
+  return items
+    .filter((i) => !i.inHome)
+    .reduce((sum, i) => sum + getItemPriceForStore(i, store, people), 0);
+}
+
+export function getCityMedianBasketTotal(
+  items: ShoppingItem[],
+  people: PeopleOption | number = 2
+): number {
+  const totals = SHOPOCLICK_SPB_STORES.map((st) =>
+    getActiveBasketTotal(items, st, people)
+  ).sort((a, b) => a - b);
+  return totals[Math.floor(totals.length / 2)] ?? 0;
+}
+
+export function getCurrentListSavings(
+  currentTotal: number,
+  baselineTotal: number | null,
+  lastDepositSnapshot: number | null
+): number {
+  const ref = lastDepositSnapshot ?? baselineTotal;
+  if (typeof ref !== 'number' || !Number.isFinite(ref)) return 0;
+  return Math.round(ref - currentTotal);
+}
+
+export function formatCompactEarnedBadge(amount: number): string {
+  const rounded = Math.max(0, Math.round(amount));
+  if (rounded >= 10000) {
+    const thousands = Math.round(rounded / 100) / 10;
+    return `${thousands.toString().replace('.', ',')} тыс. ₽`;
+  }
+  return `+${rounded.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u00A0')} ₽`;
+}
+
+export function pluralizeRubles(n: number): string {
+  const abs = Math.abs(Math.round(n));
+  const mod10 = abs % 10;
+  const mod100 = abs % 100;
+  if (mod10 === 1 && mod100 !== 11) return 'рубль';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'рубля';
+  return 'рублей';
+}
+
+export function normalizeEarnedHistory(raw: unknown): EarnedHistoryEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(
+      (entry): entry is EarnedHistoryEntry =>
+        Boolean(entry) &&
+        typeof entry === 'object' &&
+        typeof (entry as EarnedHistoryEntry).date === 'string' &&
+        typeof (entry as EarnedHistoryEntry).amount === 'number' &&
+        Number.isFinite((entry as EarnedHistoryEntry).amount) &&
+        (entry as EarnedHistoryEntry).amount > 0 &&
+        typeof (entry as EarnedHistoryEntry).reason === 'string'
+    )
+    .map((entry, idx) => ({
+      id: typeof entry.id === 'string' && entry.id ? entry.id : `earned-${idx}-${entry.date}`,
+      date: entry.date,
+      amount: Math.round(entry.amount),
+      reason: entry.reason,
+    }));
 }
