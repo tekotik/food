@@ -806,17 +806,17 @@ export default function BatonApp() {
     });
 
     if (!isComparisonView) {
-      showToast(`Список пересобран под магазин «${store}»`);
+      showToast(`Список пересобран под магазин ${store}`);
     } else if (priceDiff > 0) {
       showToast(
         keptBalance > 0
-          ? `В «${store}» список дороже на ${formatRub(priceDiff)}. Отложенные ${formatRub(keptBalance)} не меняются`
-          : `В «${store}» список дороже на ${formatRub(priceDiff)}`
+          ? `В сети ${store} список дороже на ${formatRub(priceDiff)}. Отложенные ${formatRub(keptBalance)} не меняются`
+          : `В сети ${store} список дороже на ${formatRub(priceDiff)}`
       );
     } else if (priceDiff < 0) {
-      showToast(`В «${store}» список дешевле на ${formatRub(-priceDiff)}`);
+      showToast(`В сети ${store} список дешевле на ${formatRub(-priceDiff)}`);
     } else {
-      showToast(`Цены пересчитаны под «${store}»`);
+      showToast(`Цены пересчитаны под ${store}`);
     }
   };
 
@@ -1269,7 +1269,7 @@ export default function BatonApp() {
     showToast(
       currentlyHome
         ? `Добавили в корзину: ${name}`
-        : `Отмечено «Дома»: ${name}`
+        : `Отмечено Дома: ${name}`
     );
   };
 
@@ -1289,9 +1289,9 @@ export default function BatonApp() {
       ),
       earnedLastActionReason: found
         ? `Есть дома: ${found.name}`
-        : 'Отметка «Есть дома»',
+        : 'Отметка Есть дома',
     }));
-    if (found) showToast(`Убрали «${found.name}» — сумма пересчитана`);
+    if (found) showToast(`Убрали ${found.name} — сумма пересчитана`);
   };
 
   const handleRestoreItem = (id: string) => {
@@ -1529,7 +1529,7 @@ export default function BatonApp() {
         (i) =>
           `${i.checked ? '☑' : '☐'} ${i.name} — ${formatScaledItemUnit(i.unit, effectiveEaters, i)}`
       );
-    return `Список «Батон» (${state.store}):\n${lines.join('\n')}`;
+    return `Список ДонБатон (${state.store}):\n${lines.join('\n')}`;
   }, [effectiveEaters, state.items, state.store]);
 
   const handleCopyList = useCallback(async () => {
@@ -1577,7 +1577,7 @@ export default function BatonApp() {
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
         await navigator.share({
-          title: `Список «Батон» (${state.store})`,
+          title: `Список ДонБатон (${state.store})`,
           text,
         });
         return;
@@ -1872,7 +1872,7 @@ export default function BatonApp() {
         store={state.store}
         onClose={() => setPriceSheetOpen(false)}
         onSubmit={(note) =>
-          showToast(`Заметка для «${state.store}» сохранена: ${note}`)
+          showToast(`Заметка для ${state.store} сохранена: ${note}`)
         }
       />
 

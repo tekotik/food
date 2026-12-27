@@ -294,17 +294,14 @@ export const SHOPOCLICK_SPB_NOV_2026_ITEM_PRICES: Record<
     'Магнит': 80,
     'Дикси': 81,
   },
-  // Гречка СТМ, приведено к 800 г из цены 1 кг (раздел 5 отчёта)
+  // Гречка ядрица Мистраль, 900 г (отчёт Shopoclick СПб: Пятёрочка — 160 ₽).
+  // Остальные сети масштабируются от той же брендовой позиции (СТМ вынесен в economy swap).
   buckwheat: {
-    'Ашан': 58,
-    'Дикси': 43,
-    'Лента': 46,
-    'Верный': 62,
-    'Магнит': 65,
-    'Метро': 68,
-    'Монетка': 70,
-    'Пятёрочка': 83,
-    'Перекрёсток': 85,
+    'Пятёрочка': 160,
+  },
+  // Рис Националь, 900 г (отчёт Shopoclick СПб: Пятёрочка — 150 ₽).
+  ext_rice: {
+    'Пятёрочка': 150,
   },
 };
 
@@ -415,10 +412,10 @@ export const PANTRY_CATALOG_ITEMS: Record<string, Omit<ShoppingItem, 'checked' |
   },
   'Раст. масло': {
     id: 'pantry-oil',
-    name: 'Растительное масло',
+    name: 'Масло подсолнечное',
     unit: '1 л',
     dept: 'Крупы и бакалея',
-    price: 119,
+    price: 158,
     usage: 'добавлено вручную из базового',
     packCount: 1,
     swaps: [],
@@ -435,10 +432,10 @@ export const PANTRY_CATALOG_ITEMS: Record<string, Omit<ShoppingItem, 'checked' |
   },
   'Мука': {
     id: 'pantry-flour',
-    name: 'Мука пшеничная',
-    unit: '1 кг',
+    name: 'Мука пшеничная Предпортовая',
+    unit: '2 кг',
     dept: 'Крупы и бакалея',
-    price: 65,
+    price: 147,
     usage: 'добавлено вручную из базового',
     packCount: 1,
     swaps: [],
@@ -893,19 +890,25 @@ export const INITIAL_SHOPPING_ITEMS: ShoppingItem[] = [
   },
   {
     id: 'buckwheat',
-    name: 'Гречка ядрица',
-    unit: '800 г',
-    packGrams: 800,
+    name: 'Гречка ядрица Мистраль',
+    unit: '900 г',
+    packGrams: 900,
     dept: 'Крупы и бакалея',
-    price: 83,
+    price: 160,
     usage: 'гарнир к котлетам или каша',
     checked: false,
     inHome: false,
     swaps: [
       {
-        name: 'Рис круглозёрный',
+        name: 'Гречка ядрица (СТМ)',
         unit: '800 г',
-        price: 94,
+        price: 46,
+        note: 'своя марка, выгоднее в разы',
+      },
+      {
+        name: 'Рис Националь (круглозёрный)',
+        unit: '900 г',
+        price: 150,
         note: 'хорошо хранится в контейнере',
       },
       {
@@ -1305,15 +1308,15 @@ export const INITIAL_MENU_DAYS: MenuDay[] = [
 export const FAQ_ITEMS = [
   {
     q: 'А если в моём магазине другие цены?',
-    a: 'Мы показываем вилку с запасом ±10% и обновляем ориентиры по популярным сетям. Если какой-то продукт на полке оказался дороже — нажмите «Заменить», и список сразу предложит аналог без роста чека.',
+    a: 'Мы показываем вилку с запасом ±10% и обновляем ориентиры по популярным сетям. Если какой-то продукт на полке оказался дороже — нажмите Заменить, и список сразу предложит аналог без роста чека.',
   },
   {
     q: 'Нужно ли скачивать приложение из магазина?',
-    a: 'Нет. «Батон» открывается прямо в браузере телефона и сохраняет список локально — удобно открывать даже в магазине со слабой связью.',
+    a: 'Нет. ДонБатон открывается прямо в браузере телефона и сохраняет список локально — удобно открывать даже в магазине со слабой связью.',
   },
   {
     q: 'Зачем повторять блюда на 2–3 дня?',
-    a: 'Чтобы не стоять у плиты каждый вечер и не выбрасывать половину пачки фарша или кочана капусты. Режим всегда можно переключить на «Каждый день свежее».',
+    a: 'Чтобы не стоять у плиты каждый вечер и не выбрасывать половину пачки фарша или кочана капусты. Режим всегда можно переключить на Каждый день свежее.',
   },
   {
     q: 'Нужно ли за что-то платить или регистрироваться?',
@@ -1407,6 +1410,22 @@ export const ECONOMY_SWAPS: Record<
     price: 74,
     usage: 'в соус и к щам',
     shortLabel: 'сметана → СТМ/кефир',
+  },
+  buckwheat: {
+    name: 'Гречка ядрица (СТМ)',
+    unit: '800 г',
+    packGrams: 800,
+    price: 46,
+    usage: 'сытный гарнир и каша по цене своей марки',
+    shortLabel: 'Мистраль → СТМ гречка',
+  },
+  ext_rice: {
+    name: 'Рис круглозёрный (СТМ)',
+    unit: '800 г',
+    packGrams: 800,
+    price: 89,
+    usage: 'на кашу, плов и гарнир',
+    shortLabel: 'Националь → СТМ рис',
   },
   vit_nuts: {
     name: 'Арахис жареный или семечки',
@@ -2150,13 +2169,12 @@ export function getBudgetInsight(
 
   const round5 = (n: number) => Math.max(25, Math.round(n / 5) * 5);
 
-  const exactBuckwheat = SHOPOCLICK_SPB_NOV_2026_ITEM_PRICES.buckwheat?.[store];
   const exactPasta = SHOPOCLICK_SPB_NOV_2026_ITEM_PRICES.pasta?.[store];
   const exactEggs = SHOPOCLICK_SPB_NOV_2026_ITEM_PRICES.eggs?.[store];
 
   const unitBreadMin = 130 * mult;
-  const unitGrainsMin =
-    (typeof exactBuckwheat === 'number' ? exactBuckwheat : 65 * mult) + 52 * mult;
+  // Tight survival minimum uses СТМ buckwheat (~57 ₽/кг * 0.8 кг ≈ 46 ₽) + oats (~52 ₽)
+  const unitGrainsMin = 46 * mult + 52 * mult;
   const unitPastaMin =
     typeof exactPasta === 'number' ? exactPasta * 2 * 0.72 : 100 * mult;
   const unitVegMin = 185 * mult;
@@ -2226,14 +2244,14 @@ export function getBudgetInsight(
       desc: `По ~${formatRub(perDay)} в день на человека — без домашних запасов прожить тяжело.`,
       verdictTitle:
         budget < minReference
-          ? `В «${store}» не хватает до минимума (~${formatRub(minReference)})`
+          ? `В сети ${store} не хватает до минимума (~${formatRub(minReference)})`
           : 'Скудно — почти только батон и крупа',
-      verdictDesc: `На ${formatRub(budget)} для ${formatPeopleGenitive(displayCount)} в «${store}» готовое меню выходит около ${formatRub(minReference)}. Проверьте, что уже есть дома (крупы, масло, соль), или смените сеть на дискаунтер.`,
+      verdictDesc: `На ${formatRub(budget)} для ${formatPeopleGenitive(displayCount)} в сети ${store} готовое меню выходит около ${formatRub(minReference)}. Проверьте, что уже есть дома (крупы, масло, соль), или смените сеть на дискаунтер.`,
       sampleTitle: `Примерный базовый минимум на ~${formatRub(exactMinSum)} (${formatMouths(displayCount)}, неделя):`,
       sampleBasket: rows.map((r) => ({ name: r.name, price: `~${formatRub(r.numPrice)}` })),
       sampleNote:
         actualMinTotal && actualMinTotal > exactMinSum
-          ? `Итого базовых круп ~${formatRub(exactMinSum)}, а полная корзина рецептов в «${store}» с учётом фасовок — минимум ~${formatRub(actualMinTotal)}.`
+          ? `Итого базовых круп ~${formatRub(exactMinSum)}, а полная корзина рецептов в сети ${store} с учётом фасовок — минимум ~${formatRub(actualMinTotal)}.`
           : `Итого ~${formatRub(exactMinSum)}: каши, суп на картошке и капусте, макароны, хлеб и немного белка. Без сыра, фруктов и сладостей.`,
       nutrientsStatus: 'partial',
       nutrientsTitle: 'Нутриенты: не все (упор на выживание)',
@@ -2289,17 +2307,17 @@ export function getBudgetInsight(
       desc: `По ~${formatRub(perDay)} в день на человека — бюджет вплотную к минимуму.`,
       verdictTitle: canActuallyFit
         ? 'Скудно — жёсткий минимум'
-        : `В «${store}» на ${formatRub(budget)} не уложиться (нужно от ${formatRub(minNeeded)})`,
+        : `В сети ${store} на ${formatRub(budget)} не уложиться (нужно от ${formatRub(minNeeded)})`,
       verdictDesc: canActuallyFit
         ? isOneMouth
-          ? `На 1 человека за ${formatRub(budget)} неделю прожить реально, если выбрать самые дешёвые блюда в «${store}» (крупы, щи, голень) и готовить дома.`
+          ? `На 1 человека за ${formatRub(budget)} неделю прожить реально, если выбрать самые дешёвые блюда в сети ${store} (крупы, щи, голень) и готовить дома.`
           : `На ${formatPeopleGenitive(displayCount)} выйдет строго базовый набор: сытно за счёт круп и картофеля, почти без разнообразия.`
-        : `Реальная корзина рецептов на ${formatPeopleGenitive(displayCount)} в «${store}» стоит ${formatRub(actualEstTotal ?? minNeeded)} (даже с автоподстройкой минимум ~${formatRub(minNeeded)}). Поднимите бюджет или отметьте продукты из дома.`,
-      sampleTitle: `Ориентир эконом-набора (~${formatRub(exactHungrySum)} в «${store}»):`,
+        : `Реальная корзина рецептов на ${formatPeopleGenitive(displayCount)} в сети ${store} стоит ${formatRub(actualEstTotal ?? minNeeded)} (даже с автоподстройкой минимум ~${formatRub(minNeeded)}). Поднимите бюджет или отметьте продукты из дома.`,
+      sampleTitle: `Ориентир эконом-набора (~${formatRub(exactHungrySum)} в сети ${store}):`,
       sampleBasket: rows.map((r) => ({ name: r.name, price: `~${formatRub(r.numPrice)}` })),
       sampleNote:
         actualMinTotal && actualMinTotal > exactHungrySum
-          ? `С учётом фасовок на меню в «${store}» минимум выходит ~${formatRub(actualMinTotal)}.`
+          ? `С учётом фасовок на меню в сети ${store} минимум выходит ~${formatRub(actualMinTotal)}.`
           : `Итого ~${formatRub(exactHungrySum)}: овсянка утром, щи в обед, гречка или макароны с курицей/печенью вечером.`,
       nutrientsStatus: 'partial',
       nutrientsTitle: 'Нутриенты: базовые закрываем, омега-3 и фрукты — позже',
@@ -2315,13 +2333,13 @@ export function getBudgetInsight(
       perDay,
       tone: 'amber',
       tier: 'Не хватает до корзины',
-      desc: `По ~${formatRub(perDay)} в день на человека — для «${store}» и ${formatPeopleGenitive(displayCount)} этого маловато.`,
-      verdictTitle: `В «${store}» корзина сейчас минимум ~${formatRub(actualMinTotal)}`,
-      verdictDesc: `По вашим параметрам базовый набор в «${store}» выходит около ${formatRub(actualEstTotal ?? actualMinTotal)}, а после автоподстройки — ${formatRub(actualMinTotal)}. Поднимите бюджет или отметьте, что есть дома.`,
+      desc: `По ~${formatRub(perDay)} в день на человека — для сети ${store} и ${formatPeopleGenitive(displayCount)} этого маловато.`,
+      verdictTitle: `В сети ${store} корзина сейчас минимум ~${formatRub(actualMinTotal)}`,
+      verdictDesc: `По вашим параметрам базовый набор в сети ${store} выходит около ${formatRub(actualEstTotal ?? actualMinTotal)}, а после автоподстройки — ${formatRub(actualMinTotal)}. Поднимите бюджет или отметьте, что есть дома.`,
       sampleTitle: 'Как можно уложиться в сумму:',
       sampleBasket: [
         { name: 'Включить автоподстройку меню и корзины', price: 'бесплатно' },
-        { name: 'Отметить крупы и овощи в списке «Есть дома»', price: 'минус лишнее' },
+        { name: 'Отметить крупы и овощи в списке Есть дома', price: 'минус лишнее' },
         { name: 'Выбрать дискаунтер (Ашан, Чижик, Монетка)', price: 'до −15%' },
       ],
       nutrientsStatus: 'partial',
@@ -2340,11 +2358,11 @@ export function getBudgetInsight(
       tier: 'Очень экономно',
       desc: `По ~${formatRub(perDay)} в день на человека — крупы, сезонные овощи, курица и яйца.`,
       verdictTitle: overStandard
-        ? `Впритык в «${store}» — поможет автоподстройка`
+        ? `Впритык в сети ${store} — поможет автоподстройка`
         : 'Очень экономно — голодными не останетесь',
       verdictDesc: overStandard
-        ? `Обычный набор в «${store}» выходит около ${formatRub(actualEstTotal!)}, но с автоподстройкой и готовкой впрок бюджет ${formatRub(budget)} справится.`
-        : `В «${store}» хватит на простую домашнюю еду на всю неделю, если готовить впрок на 2–3 дня и обходиться без сыра, колбас и сладостей.`,
+        ? `Обычный набор в сети ${store} выходит около ${formatRub(actualEstTotal!)}, но с автоподстройкой и готовкой впрок бюджет ${formatRub(budget)} справится.`
+        : `В сети ${store} хватит на простую домашнюю еду на всю неделю, если готовить впрок на 2–3 дня и обходиться без сыра, колбас и сладостей.`,
       sampleTitle: 'Что можно позволить себе:',
       sampleBasket: [
         { name: 'Крупы: гречка, рис, овсянка, макароны', price: 'основа' },
@@ -2439,7 +2457,7 @@ export function getBudgetInsight(
       tone: 'green',
       tier: 'Бизнес',
       desc: `По ~${formatRub(perDay)} в день на человека — качественная красная рыба, индейка, свежие салаты, ягоды, мёд и орехи.`,
-      verdictTitle: 'Уровень «Бизнес» — максимум качества',
+      verdictTitle: 'Уровень Бизнес — максимум качества',
       verdictDesc:
         'Можно регулярно брать лосось/форель, охлаждённое мясо, качественную молочку, сезонные ягоды и орехи без компромиссов.',
       sampleTitle: 'Что можно позволить себе:',
@@ -2462,7 +2480,7 @@ export function getBudgetInsight(
     tone: 'green',
     tier: 'Премиум',
     desc: `По ~${formatRub(perDay)} в день на человека — свобода выбора продуктов, деликатесы, красная рыба, ягоды, мёд и орехи.`,
-    verdictTitle: 'Уровень «Премиум» — полная свобода',
+    verdictTitle: 'Уровень Премиум — полная свобода',
     verdictDesc:
       'Бюджет позволяет выбирать лучшие фермерские и свежие продукты, красную рыбу, морепродукты, отборные орехи, ягоды и мёд каждый день.',
     sampleTitle: 'Что можно позволить себе:',

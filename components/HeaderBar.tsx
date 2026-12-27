@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Wheat } from 'lucide-react';
+import Image from 'next/image';
 import {
   formatPlusRub,
   formatRub,
@@ -89,19 +89,31 @@ export default function HeaderBar({
   return (
     <header className="sticky top-0 z-30 h-14 bg-[#F6F4EF]/95 backdrop-blur-md border-b border-[#E4DFD4]">
       <div className="max-w-6xl mx-auto h-full px-2.5 sm:px-6 flex items-center justify-between gap-1.5 sm:gap-6">
-        {/* Zone 1: Single-line brand wordmark + earned pill */}
+        {/* Zone 1: Brand icon + wordmark/subtitle + earned pill */}
         <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
           <button
             type="button"
             onClick={() => onNavigate('start')}
-            className="inline-flex items-center gap-1.5 sm:gap-2 text-[#181816] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95400] rounded-lg"
-            aria-label="На главную Батон"
+            className="inline-flex items-center gap-1.5 sm:gap-2 text-[#181816] text-left whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95400] rounded-lg"
+            aria-label="На главную ДонБатон — Разумное меню"
           >
-            <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-[#181816] text-white flex items-center justify-center shrink-0">
-              <Wheat className="w-3.5 h-3.5 sm:w-4 sm:h-4" strokeWidth={2.2} />
+            <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white ring-1 ring-[#E4DFD4] overflow-hidden flex items-center justify-center shrink-0">
+              <Image
+                src="/assets/aistudio/baton_9c4b20d2.jpg"
+                alt="ДонБатон"
+                width={36}
+                height={36}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-contain scale-105"
+              />
             </span>
-            <span className="font-display text-[17px] sm:text-[19px] font-bold tracking-tight leading-none">
-              Батон
+            <span className="flex flex-col leading-none">
+              <span className="font-display text-[15.5px] sm:text-[18px] font-bold tracking-tight leading-none">
+                ДонБатон
+              </span>
+              <span className="text-[9.5px] sm:text-[10.5px] font-medium text-[#5F5C55] tracking-tight leading-tight mt-0.5">
+                Разумное меню
+              </span>
             </span>
           </button>
 
@@ -110,7 +122,7 @@ export default function HeaderBar({
               type="button"
               onClick={() => onNavigate('earned')}
               aria-label={pillAriaLabel}
-              className={`min-h-[44px] px-3 sm:px-3.5 rounded-full border text-[13px] font-bold tabular-nums whitespace-nowrap shrink-0 inline-flex items-center justify-center transition-colors duration-300 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95400] ${pillStyle} ${highlightRing}`}
+              className={`min-h-[40px] sm:min-h-[44px] px-2.5 sm:px-3.5 rounded-full border text-[12px] sm:text-[13px] font-bold tabular-nums whitespace-nowrap shrink-0 inline-flex items-center justify-center transition-colors duration-300 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95400] ${pillStyle} ${highlightRing}`}
             >
               {pillLabel}
             </button>
@@ -168,7 +180,7 @@ export default function HeaderBar({
             <button
               type="button"
               onClick={() => onNavigate('list')}
-              className="min-h-[40px] px-3.5 sm:px-4 rounded-xl bg-[#181816] hover:bg-[#2A2A27] text-white text-[13px] font-semibold whitespace-nowrap shrink-0 transition active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95400]"
+              className="min-h-[40px] px-2.5 sm:px-4 rounded-xl bg-[#181816] hover:bg-[#2A2A27] text-white text-[12px] sm:text-[13px] font-semibold whitespace-nowrap shrink-0 transition active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95400]"
             >
               Открыть список
             </button>
@@ -176,7 +188,7 @@ export default function HeaderBar({
             <button
               type="button"
               onClick={() => onNavigate('start')}
-              className="min-h-[40px] px-3.5 sm:px-4 rounded-xl bg-white hover:bg-[#EFECE5] border border-[#E4DFD4] text-[#181816] text-[13px] font-semibold whitespace-nowrap shrink-0 transition active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95400]"
+              className="min-h-[40px] px-2.5 sm:px-4 rounded-xl bg-white hover:bg-[#EFECE5] border border-[#E4DFD4] text-[#181816] text-[12px] sm:text-[13px] font-semibold whitespace-nowrap shrink-0 transition active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95400]"
             >
               На главную
             </button>
@@ -184,7 +196,7 @@ export default function HeaderBar({
             <button
               type="button"
               onClick={() => onNavigate('setup')}
-              className="min-h-[40px] px-3 sm:px-4 rounded-xl bg-white hover:bg-[#EFECE5] border border-[#E4DFD4] text-[#181816] text-[13px] font-semibold whitespace-nowrap shrink-0 transition active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95400]"
+              className="min-h-[40px] px-2.5 sm:px-4 rounded-xl bg-white hover:bg-[#EFECE5] border border-[#E4DFD4] text-[#181816] text-[12px] sm:text-[13px] font-semibold whitespace-nowrap shrink-0 transition active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95400]"
             >
               Настройки
             </button>

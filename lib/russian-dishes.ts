@@ -1965,11 +1965,11 @@ const EXTRA_PLAN_ITEMS: Record<string, Omit<ShoppingItem, 'checked' | 'inHome'>>
   },
   ext_rice: {
     id: 'ext_rice',
-    name: 'Рис круглозёрный или длиннозёрный',
-    unit: '800 г',
-    packGrams: 800,
+    name: 'Рис Националь (круглозёрный или длиннозёрный)',
+    unit: '900 г',
+    packGrams: 900,
     dept: 'Крупы и бакалея',
-    price: 94,
+    price: 150,
     usage: 'на плов, кашу или гарнир к рыбе',
     swaps: [],
   },
@@ -2456,8 +2456,8 @@ export function estimatePlanNutrition(
     boostParts.push('фасоль, чечевицу или горох');
     proteinBoostHint =
       portionSize === 'regular'
-        ? `Белка маловато (${proteinPct}% нормы). Добавьте в список ${boostParts.slice(0, 3).join(', ')} кнопкой «Заменить» у любого блюда.`
-        : `Белка маловато (${proteinPct}% нормы). Добавьте в меню ${boostParts.slice(0, 3).join(', ')} или выберите порции «Обычные».`;
+        ? `Белка маловато (${proteinPct}% нормы). Добавьте в список ${boostParts.slice(0, 3).join(', ')} кнопкой Заменить у любого блюда.`
+        : `Белка маловато (${proteinPct}% нормы). Добавьте в меню ${boostParts.slice(0, 3).join(', ')} или выберите порции Обычные.`;
   }
 
   const vitamins: VitaminBenefit[] = [];

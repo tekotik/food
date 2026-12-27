@@ -81,7 +81,7 @@ export default function EarnedView({
             <h1 className="font-display text-[22px] sm:text-[28px] font-bold tracking-tight text-[#181816] leading-tight">
               {listGotExpensive
                 ? `Сейчас экономия 0 ₽: список подорожал. В копилке ${formatRub(earnedBalance)}`
-                : 'Заработано с «Батоном»'}
+                : 'Заработано с ДонБатоном'}
             </h1>
             <div className="text-[13px] text-[#5F5C55] tabular-nums">
               К обычной цене по городу:{' '}
@@ -144,7 +144,7 @@ export default function EarnedView({
             </p>
           ) : (
             <p>
-              Отмечайте продукты «Есть дома», выбирайте замены дешевле или сравнивайте магазины —
+              Отмечайте продукты Есть дома, выбирайте замены дешевле или сравнивайте магазины —
               появившаяся экономия отразится здесь.
             </p>
           )}
@@ -183,7 +183,7 @@ export default function EarnedView({
 
           {!canDeposit && !listGotExpensive && !isDeposited && (
             <p className="text-[13px] text-center text-[#5F5C55]">
-              Начните с замен дешевле или отметки «Есть дома» в списке покупок.
+              Начните с замен дешевле или отметки Есть дома в списке покупок.
             </p>
           )}
         </div>

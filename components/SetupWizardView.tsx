@@ -1296,7 +1296,7 @@ export default function SetupWizardView({
                     2. Аллергии и что убрать
                   </h2>
                   <p className="text-[14px] text-[#5F5C55] mt-0.5">
-                    Если включите или добавите исключение — переход дальше по кнопке «Далее».
+                    Если включите или добавите исключение — переход дальше по кнопке Далее.
                   </p>
                 </div>
 
@@ -1572,7 +1572,7 @@ export default function SetupWizardView({
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
               className="flex-1 flex flex-col gap-4"
             >
-              {/* «Проверьте» review card before finalizing */}
+              {/* Review card before finalizing */}
               <div className="rounded-2xl bg-[#FAF8F4] border border-[#E4DFD4] p-3.5 space-y-2">
                 <div className="text-[14px] font-bold text-[#181816]">
                   Проверьте выбор

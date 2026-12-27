@@ -109,7 +109,7 @@ export default function StartView({ onNavigate }: StartViewProps) {
 
             <p className="text-[16px] sm:text-[17px] leading-[1.58] text-[#5F5C55] max-w-[48ch] pt-1">
               Выберите магазин рядом с домом, число людей, график готовки и бюджет —
-              «Батон» откроет пошаговое приложение с честным списком покупок по отделам
+              ДонБатон откроет пошаговое приложение с честным списком покупок по отделам
               и экономией, которую сразу видно в рублях.
             </p>
           </div>
@@ -122,7 +122,7 @@ export default function StartView({ onNavigate }: StartViewProps) {
                   ≈{formatRub(dayExampleTotal)}
                 </div>
                 <div className="text-[12px] sm:text-[13px] text-[#5F5C55] mt-0.5 leading-snug">
-                  день на 1 человека в «Верном»
+                  день на 1 человека в сети Верный
                 </div>
               </div>
               <div>
@@ -143,7 +143,7 @@ export default function StartView({ onNavigate }: StartViewProps) {
               </div>
             </div>
             <p className="text-[12px] text-[#5F5C55] leading-snug">
-              Пример дня на одного («Верный»): рассыпчатая гречка ≈{formatRub(bfCost)}, постные щи ≈{formatRub(lnCost)}, тушёная фасоль ≈{formatRub(dnCost)} · по срезу нояб. 2026, цены зависят от магазина.
+              Пример дня на одного (Верный): рассыпчатая гречка ≈{formatRub(bfCost)}, постные щи ≈{formatRub(lnCost)}, тушёная фасоль ≈{formatRub(dnCost)} · по срезу нояб. 2026, цены зависят от магазина.
             </p>
           </div>
         </div>
@@ -231,13 +231,13 @@ export default function StartView({ onNavigate }: StartViewProps) {
                 <li>3–4 лишних захода за неделю</li>
                 <li>Половина пачки портится</li>
                 <li>Кафе или доставка в будни</li>
-                <li>Вечный вопрос «что на ужин»</li>
+                <li>Вечный вопрос: что на ужин</li>
               </ul>
             </div>
 
             <div className="rounded-2xl bg-[#E6F5EB] p-4 space-y-2.5">
               <div className="text-[13px] font-semibold text-[#157A3B]">
-                С планом «Батон»
+                С планом ДонБатон
               </div>
               <ul className="space-y-2 text-[14px] text-[#114B26]">
                 <li className="flex items-start gap-2">

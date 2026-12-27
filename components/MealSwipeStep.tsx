@@ -608,7 +608,7 @@ export default function MealSwipeStep({
               )}
             </div>
             <p className="text-[12px] text-white/65 leading-snug pt-0.5">
-              Экономия считается от стартового списка: когда отмечаете «Есть дома» или выбираете замену дешевле.
+              Экономия считается от стартового списка: когда отмечаете Есть дома или выбираете замену дешевле.
             </p>
           </div>
         </div>
@@ -784,7 +784,7 @@ export default function MealSwipeStep({
 
           {!nutrition.extraVitaminsIncluded && (
             <p className="text-[12px] text-[#5F5C55] pt-0.5">
-              Чтобы усилить витамины, добавьте фрукты, ягоды и орехи на шаге «Бюджет».
+              Чтобы усилить витамины, добавьте фрукты, ягоды и орехи на шаге Бюджет.
             </p>
           )}
         </div>

@@ -329,7 +329,7 @@ export default function MenuView({
             {nutrition.vitamins.map((v) => v.vitamin).join(', ')}
             {nutrition.extraVitaminsIncluded
               ? ' — фрукты, ягоды, овощи и орехи (с учётом ограничений).'
-              : ' — добавьте фрукты и орехи на шаге «Бюджет» для полного запаса.'}
+              : ' — добавьте фрукты и орехи на шаге Бюджет для полного запаса.'}
           </p>
         </div>
       </div>
@@ -529,7 +529,7 @@ export default function MenuView({
                         >
                           <span>
                             {activeFreshness.icon} {activeDay.reheatLabel}
-                            {donorDish ? ` — заготовка: «${donorDish.dish}»` : ''}
+                            {donorDish ? ` — заготовка: ${donorDish.dish}` : ''}
                           </span>
                           <span className="text-[11px] font-bold uppercase tracking-wide shrink-0">
                             {activeFreshness.short}

@@ -355,7 +355,7 @@ export default function ShoppingListView({
                           : diff < 0
                             ? `−${formatRub(-diff)} дешевле`
                             : 'та же цена';
-                      return `В «${candidateStore}» список ~${formatRub(candidateBasketTotal)} (${diffText})`;
+                      return `В сети ${candidateStore} список ~${formatRub(candidateBasketTotal)} (${diffText})`;
                     })()}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -364,7 +364,7 @@ export default function ShoppingListView({
                       onClick={handleConfirmCandidateStore}
                       className="min-h-[46px] px-4 rounded-xl bg-[#C44800] hover:bg-[#A63D00] text-white text-[14px] font-bold cursor-pointer transition active:scale-[0.98]"
                     >
-                      Пересчитать в «{candidateStore}»
+                      Пересчитать в {candidateStore}
                     </button>
                     <button
                       type="button"
@@ -374,7 +374,7 @@ export default function ShoppingListView({
                       }}
                       className="min-h-[46px] px-4 rounded-xl border border-[#CFC8B8] bg-white hover:bg-[#EFECE5] text-[#181816] text-[14px] font-semibold cursor-pointer transition"
                     >
-                      Остаться в «{store}»
+                      Остаться в {store}
                     </button>
                   </div>
                 </div>
@@ -383,7 +383,7 @@ export default function ShoppingListView({
           )}
         </div>
 
-        {/* Collapsed 1-line Base Pantry block (all 6 default to «Дома ✓») */}
+        {/* Collapsed 1-line Base Pantry block (all 6 default to Дома ✓) */}
         <div className="bg-white rounded-2xl border border-[#E4DFD4] overflow-hidden">
           <button
             type="button"
@@ -677,7 +677,7 @@ export default function ShoppingListView({
 
             {homeItems.length === 0 ? (
               <p className="text-[14px] text-[#5F5C55]">
-                Нажмите «Есть дома» у любого продукта, и мы вычтем его из суммы корзины.
+                Нажмите Есть дома у любого продукта, и мы вычтем его из суммы корзины.
               </p>
             ) : (
               <div className="divide-y divide-[#EAE5DA]">
