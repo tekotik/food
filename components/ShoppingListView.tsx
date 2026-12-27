@@ -35,7 +35,6 @@ import {
   getEffectiveEatersFactor,
   getEligibleEconomyDescriptions,
   getItemPriceForStore,
-  isCheapStore,
   resolveEffectiveExclusions,
   type AppView,
   type DietType,
@@ -385,7 +384,6 @@ export default function ShoppingListView({
               >
                 {STORE_LIST.map((st) => {
                   const active = st === store;
-                  const cheap = isCheapStore(st);
                   return (
                     <button
                       key={st}
@@ -396,21 +394,14 @@ export default function ShoppingListView({
                         onStoreChange(st);
                         setStoreSwitcherOpen(false);
                       }}
-                      className={`min-h-[44px] px-2 py-1.5 rounded-xl text-[13px] font-semibold border flex items-center justify-between gap-1 transition cursor-pointer ${
+                      className={`min-h-[44px] px-2.5 py-1.5 rounded-xl text-[13px] font-semibold border flex items-center gap-2 text-left transition cursor-pointer ${
                         active
                           ? 'border-[#D95400] bg-[#FFF0E5] text-[#B64600]'
                           : 'border-[#E4DFD4] bg-[#F6F4EF] text-[#3F3D38] hover:border-[#CFC8B8]'
                       }`}
                     >
-                      <span className="inline-flex items-center gap-1.5 min-w-0">
-                        <StoreBadge store={st} size="sm" />
-                        <span className="truncate">{st}</span>
-                      </span>
-                      {cheap && (
-                        <span className="px-1 py-0.5 rounded bg-[#E6F5EB] text-[#115C2C] text-[9px] font-bold leading-none shrink-0">
-                          Дёшево
-                        </span>
-                      )}
+                      <StoreBadge store={st} size="sm" />
+                      <span className="leading-tight break-words min-w-0">{st}</span>
                     </button>
                   );
                 })}

@@ -39,7 +39,6 @@ import {
   getDietLabel,
   getVitaminReserve,
   getWeekFreshnessSchedule,
-  isCheapStore,
   type DietType,
   type EquipmentId,
   type MealSlot,
@@ -556,7 +555,6 @@ export default function SetupWizardView({
                 >
                   {STORE_LIST.map((st) => {
                     const active = store === st;
-                    const cheap = isCheapStore(st);
                     return (
                       <button
                         key={st}
@@ -567,21 +565,14 @@ export default function SetupWizardView({
                           onStoreChange(st);
                           scheduleAutoAdvance(2);
                         }}
-                        className={`min-h-[54px] px-2.5 py-2 rounded-2xl border-2 text-[14px] sm:text-[15px] font-semibold text-left flex items-center justify-between gap-1.5 transition active:scale-[0.98] cursor-pointer ${
+                        className={`min-h-[52px] px-3 py-2 rounded-2xl border-2 text-[14px] sm:text-[15px] font-semibold text-left flex items-center gap-2 transition active:scale-[0.98] cursor-pointer ${
                           active
                             ? 'border-[#D95400] bg-[#FFF0E5] text-[#B64600] ring-2 ring-[#D95400]/25'
                             : 'border-[#E4DFD4] bg-white text-[#181816] hover:border-[#CFC8B8]'
                         }`}
                       >
-                        <span className="inline-flex items-center gap-1.5 min-w-0">
-                          <StoreBadge store={st} size="sm" />
-                          <span className="truncate">{st}</span>
-                        </span>
-                        {cheap && (
-                          <span className="px-1.5 py-0.5 rounded-md bg-[#E6F5EB] text-[#115C2C] text-[10px] font-bold leading-none whitespace-nowrap shrink-0">
-                            Дёшево
-                          </span>
-                        )}
+                        <StoreBadge store={st} size="sm" />
+                        <span className="leading-tight break-words min-w-0">{st}</span>
                       </button>
                     );
                   })}
