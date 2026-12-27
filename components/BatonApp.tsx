@@ -73,12 +73,11 @@ import {
 } from '@/lib/baton-data';
 import {
   WEEK_DAYS,
-  buildAutoWeeklyPlan,
   buildShoppingListForWeeklyPlan,
   findAnyRussianDish,
   generateBudgetPlanAndList,
-  getMatchingDishesForSlot,
   matchesDietAndExclusions,
+  selectAffordableVitaminIds,
 } from '@/lib/russian-dishes';
 
 const STORAGE_KEY = 'baton_static_v1';
@@ -166,47 +165,6 @@ function syncPlanAndItemsForPrefs(
   );
   const hasAnyRestriction =
     next.hasRestrictions || tagIds.length > 0 || next.customExclusions.length > 0;
-  const mealCount = Math.max(1, next.mealSlots.length);
-
-  const pools = {
-    breakfast: getMatchingDishesForSlot(
-      'breakfast',
-      next.dietType,
-      hasAnyRestriction,
-      tagIds,
-      next.budget,
-      effectiveEaters,
-      next.store,
-      mealCount,
-      next.customExclusions,
-      next.equipment
-    ),
-    lunch: getMatchingDishesForSlot(
-      'lunch',
-      next.dietType,
-      hasAnyRestriction,
-      tagIds,
-      next.budget,
-      effectiveEaters,
-      next.store,
-      mealCount,
-      next.customExclusions,
-      next.equipment
-    ),
-    dinner: getMatchingDishesForSlot(
-      'dinner',
-      next.dietType,
-      hasAnyRestriction,
-      tagIds,
-      next.budget,
-      effectiveEaters,
-      next.store,
-      mealCount,
-      next.customExclusions,
-      next.equipment
-    ),
-  };
-
   const safeLikedIds = next.likedDishIds.filter((id) => {
     const dish =
       findAnyRussianDish('breakfast', id) ||
@@ -227,62 +185,97 @@ function syncPlanAndItemsForPrefs(
   const canKeepExistingPlan =
     Boolean(options?.preservePlan) && isPlanCompleteAndValid({ ...next, daySlotDishes: prev.daySlotDishes });
 
-  const nextPlan = canKeepExistingPlan
-    ? prev.daySlotDishes
-    : buildAutoWeeklyPlan(
-        next.mealSlots,
-        next.cookDays,
-        new Set(safeLikedIds),
-        new Set(next.dislikedDishIds),
-        pools,
-        {
-          budget: next.budget,
-          people: effectiveEaters,
-          portionSize: next.portionSize,
-          equipment: next.equipment,
-          store: next.store,
-          dietType: next.dietType,
-          hasRestrictions: hasAnyRestriction,
-          excludedTags: tagIds,
-          customExclusions: next.customExclusions,
-          includeVitamins: next.includeVitamins,
-        },
-        next.repeatDays
-      );
-
   const shouldResetBaseline =
     options?.resetEarnedBaseline ?? !canKeepExistingPlan;
 
-  const rebuilt = buildShoppingListForWeeklyPlan(
-    nextPlan,
-    next.mealSlots,
-    next.dietType,
-    hasAnyRestriction,
-    tagIds,
-    next.includeVitamins,
-    next.items,
-    effectiveEaters,
-    next.customExclusions,
-    { preserveCustomizations: !shouldResetBaseline }
-  );
+  let nextPlan = prev.daySlotDishes;
+  let finalItems: BatonState['items'];
 
-  let finalItems = rebuilt;
-  if (next.autoAdjustEconomy) {
-    const total = rebuilt
+  if (canKeepExistingPlan) {
+    const coreRebuilt = buildShoppingListForWeeklyPlan(
+      nextPlan,
+      next.mealSlots,
+      next.dietType,
+      hasAnyRestriction,
+      tagIds,
+      false,
+      next.items,
+      effectiveEaters,
+      next.customExclusions,
+      { preserveCustomizations: !shouldResetBaseline }
+    );
+    let coreItems = coreRebuilt;
+    if (next.autoAdjustEconomy) {
+      const total = coreRebuilt
+        .filter((i) => !i.inHome)
+        .reduce((s, i) => s + getItemPriceForStore(i, next.store, effectiveEaters), 0);
+      coreItems =
+        total > next.budget
+          ? applyEconomySwapsToBudget(
+              coreRebuilt,
+              next.budget,
+              next.store,
+              effectiveEaters,
+              next.dietType,
+              tagIds
+            ).items
+          : applyEconomyMode(coreRebuilt, next.dietType, tagIds);
+    }
+    const coreTotal = coreItems
       .filter((i) => !i.inHome)
       .reduce((s, i) => s + getItemPriceForStore(i, next.store, effectiveEaters), 0);
-    if (total > next.budget) {
-      finalItems = applyEconomySwapsToBudget(
-        rebuilt,
-        next.budget,
-        next.store,
-        effectiveEaters,
+    const affordableIds = next.includeVitamins
+      ? selectAffordableVitaminIds(
+          Math.max(0, next.budget - coreTotal),
+          next.store,
+          effectiveEaters,
+          tagIds,
+          next.customExclusions
+        )
+      : [];
+    if (affordableIds.length > 0) {
+      const vitRaw = buildShoppingListForWeeklyPlan(
+        nextPlan,
+        next.mealSlots,
         next.dietType,
-        tagIds
-      ).items;
+        hasAnyRestriction,
+        tagIds,
+        true,
+        next.items,
+        effectiveEaters,
+        next.customExclusions,
+        {
+          preserveCustomizations: !shouldResetBaseline,
+          allowedVitaminIds: new Set(affordableIds),
+        }
+      ).filter((i) => VITAMIN_ITEM_IDS.has(i.id));
+      finalItems = [...coreItems, ...vitRaw];
     } else {
-      finalItems = applyEconomyMode(rebuilt, next.dietType, tagIds);
+      finalItems = coreItems;
     }
+  } else {
+    const generated = generateBudgetPlanAndList({
+      budget: next.budget,
+      people: effectiveEaters,
+      portionSize: next.portionSize,
+      equipment: next.equipment,
+      store: next.store,
+      dietType: next.dietType,
+      hasRestrictions: hasAnyRestriction,
+      excludedTags: tagIds,
+      customExclusions: next.customExclusions,
+      includeVitamins: next.includeVitamins,
+      mealSlots: next.mealSlots,
+      prepDays: next.prepDays,
+      cookDays: next.cookDays,
+      repeatDays: next.repeatDays,
+      likedDishIds: safeLikedIds,
+      dislikedDishIds: next.dislikedDishIds,
+      prevItems: next.items,
+      autoAdjustEconomy: next.autoAdjustEconomy,
+    });
+    nextPlan = generated.plan;
+    finalItems = generated.items;
   }
 
   // Keep missing base pantry items synced across every regeneration
@@ -941,30 +934,57 @@ export default function BatonApp() {
   };
 
   const handleVitaminsToggle = () => {
+    let addedCount = 0;
+    let turnedOn = false;
     setState((prev) => {
       const next = !prev.includeVitamins;
+      turnedOn = next;
+      const effectiveEaters = getEffectiveEatersFactor(
+        prev.adults,
+        prev.children,
+        prev.portionSize
+      );
       const { tagIds } = resolveEffectiveExclusions(
         prev.hasRestrictions ? prev.excludedTags : [],
         prev.customExclusions
       );
       const baseItems = prev.items.filter((i) => !VITAMIN_ITEM_IDS.has(i.id));
-      const allowedVitamins = filterVitaminItemsByPrefs(VITAMIN_ITEMS, tagIds);
+      const coreTotal = baseItems
+        .filter((i) => !i.inHome)
+        .reduce((s, i) => s + getItemPriceForStore(i, prev.store, effectiveEaters), 0);
+      const affordableIds = new Set(
+        selectAffordableVitaminIds(
+          Math.max(0, prev.budget - coreTotal),
+          prev.store,
+          effectiveEaters,
+          tagIds,
+          prev.customExclusions
+        )
+      );
+      const vitPacks = Math.max(1, Math.ceil(effectiveEaters / 2.5));
+      const allowedVitamins = filterVitaminItemsByPrefs(VITAMIN_ITEMS, tagIds).filter((v) =>
+        affordableIds.has(v.id)
+      );
+      addedCount = allowedVitamins.length;
       const nextItems = next
         ? [
             ...baseItems,
             ...allowedVitamins.map((v) => ({
               ...v,
+              packsCount: vitPacks,
               swaps: v.swaps.map((s) => ({ ...s })),
             })),
           ]
         : baseItems;
-      showToast(
-        next
-          ? 'Добавили витамины в список с учётом ваших ограничений'
-          : 'Убрали раздел с витаминами из списка'
-      );
       return { ...prev, includeVitamins: next, items: nextItems };
     });
+    showToast(
+      turnedOn
+        ? addedCount > 0
+          ? 'Добавили витамины в список с учётом бюджета и ограничений'
+          : 'Витамины включены — добавим их, как только позволит бюджет'
+        : 'Убрали раздел с витаминами из списка'
+    );
   };
 
   const handleDietTypeChange = (dietType: DietType) => {
@@ -1071,34 +1091,64 @@ export default function BatonApp() {
           prev.hasRestrictions ||
           tagIds.length > 0 ||
           prev.customExclusions.length > 0;
-        const rebuilt = buildShoppingListForWeeklyPlan(
+        const coreRebuilt = buildShoppingListForWeeklyPlan(
           plan,
           prev.mealSlots,
           prev.dietType,
           hasAnyRestriction,
           tagIds,
-          prev.includeVitamins,
+          false,
           prev.items,
           effectiveEaters,
           prev.customExclusions
         );
-        let finalItems = rebuilt;
+        let coreItems = coreRebuilt;
         if (prev.autoAdjustEconomy) {
-          const total = rebuilt
+          const total = coreRebuilt
             .filter((i) => !i.inHome)
             .reduce((s, i) => s + getItemPriceForStore(i, prev.store, effectiveEaters), 0);
-          finalItems =
+          coreItems =
             total > prev.budget
               ? applyEconomySwapsToBudget(
-                  rebuilt,
+                  coreRebuilt,
                   prev.budget,
                   prev.store,
                   effectiveEaters,
                   prev.dietType,
                   tagIds
                 ).items
-              : applyEconomyMode(rebuilt, prev.dietType, tagIds);
+              : applyEconomyMode(coreRebuilt, prev.dietType, tagIds);
         }
+        const coreTotal = coreItems
+          .filter((i) => !i.inHome)
+          .reduce((s, i) => s + getItemPriceForStore(i, prev.store, effectiveEaters), 0);
+        const affordableIds = prev.includeVitamins
+          ? selectAffordableVitaminIds(
+              Math.max(0, prev.budget - coreTotal),
+              prev.store,
+              effectiveEaters,
+              tagIds,
+              prev.customExclusions
+            )
+          : [];
+        const finalItems =
+          affordableIds.length > 0
+            ? [
+                ...coreItems,
+                ...buildShoppingListForWeeklyPlan(
+                  plan,
+                  prev.mealSlots,
+                  prev.dietType,
+                  hasAnyRestriction,
+                  tagIds,
+                  true,
+                  prev.items,
+                  effectiveEaters,
+                  prev.customExclusions,
+                  { allowedVitaminIds: new Set(affordableIds) }
+                ).filter((i) => VITAMIN_ITEM_IDS.has(i.id)),
+              ]
+            : coreItems;
         return {
           ...prev,
           likedDishIds,
@@ -1129,35 +1179,68 @@ export default function BatonApp() {
         );
         const hasAnyRestriction =
           prev.hasRestrictions || tagIds.length > 0 || prev.customExclusions.length > 0;
-        const rebuilt = buildShoppingListForWeeklyPlan(
+        const coreRebuilt = buildShoppingListForWeeklyPlan(
           candidateState.daySlotDishes,
           safeSlots,
           prev.dietType,
           hasAnyRestriction,
           tagIds,
-          prev.includeVitamins,
+          false,
           [],
           effectiveEaters,
           prev.customExclusions,
           { preserveCustomizations: false }
         );
-        let syncedItems = rebuilt;
+        let coreItems = coreRebuilt;
         if (prev.autoAdjustEconomy) {
-          const total = rebuilt
+          const total = coreRebuilt
             .filter((i) => !i.inHome)
             .reduce((s, i) => s + getItemPriceForStore(i, prev.store, effectiveEaters), 0);
-          syncedItems =
+          coreItems =
             total > prev.budget
               ? applyEconomySwapsToBudget(
-                  rebuilt,
+                  coreRebuilt,
                   prev.budget,
                   prev.store,
                   effectiveEaters,
                   prev.dietType,
                   tagIds
                 ).items
-              : applyEconomyMode(rebuilt, prev.dietType, tagIds);
+              : applyEconomyMode(coreRebuilt, prev.dietType, tagIds);
         }
+        const coreTotal = coreItems
+          .filter((i) => !i.inHome)
+          .reduce((s, i) => s + getItemPriceForStore(i, prev.store, effectiveEaters), 0);
+        const affordableIds = prev.includeVitamins
+          ? selectAffordableVitaminIds(
+              Math.max(0, prev.budget - coreTotal),
+              prev.store,
+              effectiveEaters,
+              tagIds,
+              prev.customExclusions
+            )
+          : [];
+        const syncedItems =
+          affordableIds.length > 0
+            ? [
+                ...coreItems,
+                ...buildShoppingListForWeeklyPlan(
+                  candidateState.daySlotDishes,
+                  safeSlots,
+                  prev.dietType,
+                  hasAnyRestriction,
+                  tagIds,
+                  true,
+                  [],
+                  effectiveEaters,
+                  prev.customExclusions,
+                  {
+                    preserveCustomizations: false,
+                    allowedVitaminIds: new Set(affordableIds),
+                  }
+                ).filter((i) => VITAMIN_ITEM_IDS.has(i.id)),
+              ]
+            : coreItems;
         const withPantry = syncPantryItems(syncedItems, prev.pantryHome);
         const currentTotal = getActiveBasketTotal(
           withPantry,
@@ -1374,6 +1457,19 @@ export default function BatonApp() {
       return next;
     });
     showToast('Позиция возвращена в список');
+  };
+
+  const handleCheckAll = () => {
+    userModifiedKeysRef.current.add('items');
+    setState((prev) => {
+      const next: BatonState = {
+        ...prev,
+        items: prev.items.map((i) => (i.inHome ? i : { ...i, checked: true })),
+      };
+      persistStateImmediately(next);
+      return next;
+    });
+    showToast('Отметили все товары как купленные');
   };
 
   const handleResetChecks = () => {
@@ -1608,7 +1704,7 @@ export default function BatonApp() {
         (i) =>
           `${i.checked ? '☑' : '☐'} ${i.name} — ${formatScaledItemUnit(i.unit, effectiveEaters, i)}`
       );
-    return `Список ДонБатон (${state.store}):\n${lines.join('\n')}`;
+    return `Список ДжонБатон (${state.store}):\n${lines.join('\n')}`;
   }, [effectiveEaters, state.items, state.store]);
 
   const handleCopyList = useCallback(async () => {
@@ -1656,7 +1752,7 @@ export default function BatonApp() {
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
         await navigator.share({
-          title: `Список ДонБатон (${state.store})`,
+          title: `Список ДжонБатон (${state.store})`,
           text,
         });
         return;
@@ -1702,10 +1798,10 @@ export default function BatonApp() {
         <AnimatePresence mode="wait">
           <motion.div
             key={state.view}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
           >
             {state.view === 'start' && (
               <StartView onNavigate={navigate} />
@@ -1804,6 +1900,9 @@ export default function BatonApp() {
                 pantryHome={state.pantryHome}
                 items={state.items}
                 unlockedAll={state.unlockedAll}
+                savingsNow={savingsNow}
+                earnedBalance={state.earnedBalance}
+                savingsReason={state.earnedLastActionReason}
                 onStoreChange={handleStoreChange}
                 onAutoAdjustToggle={handleAutoAdjustToggle}
                 onTogglePantry={handleTogglePantry}
@@ -1812,6 +1911,7 @@ export default function BatonApp() {
                 onRestoreItem={handleRestoreItem}
                 onOpenSwap={(id) => setSwapItemId(id)}
                 onOpenPriceFeedback={() => setPriceSheetOpen(true)}
+                onCheckAll={handleCheckAll}
                 onResetChecks={handleResetChecks}
                 onCopyList={handleCopyList}
                 onShareList={handleShareList}

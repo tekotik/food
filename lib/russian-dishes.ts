@@ -5,6 +5,7 @@ import {
   SLOT_RECIPE_OPTIONS,
   STORE_MULTIPLIERS,
   VITAMIN_ITEMS,
+  VITAMIN_ITEM_IDS,
   applyEconomyMode,
   applyEconomySwapsToBudget,
   filterVitaminItemsByPrefs,
@@ -14,6 +15,7 @@ import {
   getPeopleCount,
   normalizeCookDays,
   resolveEffectiveExclusions,
+  type BudgetTierId,
   type DietType,
   type EquipmentId,
   type MealSlot,
@@ -48,6 +50,12 @@ export interface RussianSwipeDish extends SlotRecipeOption {
   tier?: 'budget' | 'comfort';
   /** Rich in omega-3 fatty acids and quality protein */
   omega3?: boolean;
+  /** Distinguishes main dishes from optional salads toggled by user */
+  category?: 'main' | 'salad';
+  /** Granular budget tier affinity for salads and fresh farmer products */
+  priceCategory?: 'budget' | 'mid' | 'farmer' | 'premium';
+  /** Local farmer-style fresh product (poultry, liver, C0 eggs, fresh dairy) */
+  isFarmerFresh?: boolean;
 }
 
 export const WEEK_DAYS: { id: string; day: string; shortDay: string }[] = [
@@ -358,6 +366,99 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       carbsG: 28,
       tier: 'comfort',
       omega3: true,
+      priceCategory: 'premium',
+    },
+    {
+      id: 'ru-bf-glazunya-bread',
+      slot: 'breakfast',
+      dish: 'Яичница-глазунья с тёплым хлебом и зеленью',
+      time: '10 мин',
+      portions: '2 порции',
+      image: '/images/dishes/ru-bf-eggs-toast.webp',
+      note: 'Быстрый домашний завтрак с цельным белком — отлично насыщает до обеда.',
+      requiredItemIds: ['eggs', 'bread', 'dill'],
+      ingredients: [
+        { itemId: 'eggs', name: 'Яйца куриные С0/С1', amountBase: '4 шт' },
+        { itemId: 'bread', name: 'Хлеб ржаной или батон', amountBase: '4 ломтика' },
+        { itemId: 'dill', name: 'Укроп свежий', amountBase: '2 веточки' },
+        { isPantry: true, name: 'Растительное масло', amountBase: '1 ч. л.' },
+      ],
+      steps: [
+        'Подсушите ломтики хлеба на сухой сковороде по 1 минуте с каждой стороны.',
+        'Разогрейте каплю масла, аккуратно разбейте яйца и жарьте 3–4 минуты до нужной густоты желтка.',
+        'Посолите, посыпьте укропом и подавайте с тёплым хлебом.',
+      ],
+      diets: ['omnivore', 'pescatarian', 'vegetarian'],
+      tags: ['eggs', 'gluten'],
+      equipmentSets: [['stove']],
+      priceForTwo: 105,
+      batchFriendly: false,
+      categoryLabel: 'Яйца · 10 мин',
+      proteinG: 18,
+      carbsG: 26,
+      isFarmerFresh: true,
+      priceCategory: 'farmer',
+    },
+    {
+      id: 'ru-bf-crisps-tvorog',
+      slot: 'breakfast',
+      dish: 'Хлебцы с творожным сыром и свежим огурцом',
+      time: '5 мин',
+      portions: '2 порции',
+      image: '/images/dishes/ru-bf-hummus-crisps.webp',
+      note: 'Лёгкий свежий завтрак без плиты — кальций и хрустящие овощи за 5 минут.',
+      requiredItemIds: ['ext_crisps', 'ext_cream_cheese', 'cucumber_tomato', 'dill'],
+      ingredients: [
+        { itemId: 'ext_crisps', name: 'Хлебцы гречневые', amountBase: '6 шт' },
+        { itemId: 'ext_cream_cheese', name: 'Творожный сыр сливочный', amountBase: '90 г' },
+        { itemId: 'cucumber_tomato', name: 'Огурцы свежие', amountBase: '150 г' },
+        { itemId: 'dill', name: 'Укроп свежий', amountBase: '2 веточки' },
+      ],
+      steps: [
+        'Намажьте гречневые хлебцы творожным сыром.',
+        'Выложите тонкие кружочки огурца и свежий укроп.',
+      ],
+      diets: ['omnivore', 'pescatarian', 'vegetarian'],
+      tags: ['lactose'],
+      equipmentSets: [],
+      priceForTwo: 165,
+      batchFriendly: false,
+      categoryLabel: 'Без глютена · 5 мин',
+      proteinG: 12,
+      carbsG: 24,
+      isFarmerFresh: true,
+      priceCategory: 'mid',
+    },
+    {
+      id: 'ru-bf-apple-pancakes',
+      slot: 'breakfast',
+      dish: 'Овсяноблин с яблоком и сметаной',
+      time: '12 мин',
+      portions: '2 порции',
+      image: '/images/dishes/ru-bf-oatmeal-apple.webp',
+      note: 'Сытный завтрак из овсянки и яйца — держит энергию лучше обычной каши.',
+      requiredItemIds: ['ext_oats', 'eggs', 'ext_apples', 'sourcream'],
+      ingredients: [
+        { itemId: 'ext_oats', name: 'Хлопья овсяные (геркулес)', amountBase: '100 г' },
+        { itemId: 'eggs', name: 'Яйца куриные С1', amountBase: '2 шт' },
+        { itemId: 'ext_apples', name: 'Яблоко свежее', amountBase: '1 шт' },
+        { itemId: 'sourcream', name: 'Сметана 15%', amountBase: '2 ст. л.' },
+      ],
+      steps: [
+        'Смешайте овсяные хлопья с яйцами и 2 ст. л. воды, оставьте на 3 минуты.',
+        'Вылейте на слегка смазанную сковороду и обжарьте под крышкой по 3 минуты с каждой стороны.',
+        'Выложите нарезанное дольками яблоко и подавайте со сметаной.',
+      ],
+      diets: ['omnivore', 'pescatarian', 'vegetarian'],
+      tags: ['eggs', 'lactose'],
+      equipmentSets: [['stove']],
+      priceForTwo: 135,
+      batchFriendly: false,
+      categoryLabel: 'Сытный завтрак',
+      proteinG: 16,
+      carbsG: 42,
+      isFarmerFresh: true,
+      priceCategory: 'mid',
     },
   ],
 
@@ -694,6 +795,165 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       carbsG: 24,
       tier: 'comfort',
       omega3: true,
+      priceCategory: 'premium',
+    },
+    {
+      id: 'ru-ln-chicken-noodle',
+      slot: 'lunch',
+      dish: 'Куриная лапша домашняя с укропом',
+      time: '30 мин',
+      portions: '4–5 порций',
+      image: '/images/dishes/ru-ln-shchi-chicken.webp',
+      note: 'Лёгкий ароматный бульон с курицей и вермишелью — нравится всей семье.',
+      leftover: 'Удобно разогреть или взять в термосе',
+      requiredItemIds: ['chicken', 'pasta', 'onion_carrot', 'dill'],
+      ingredients: [
+        { itemId: 'chicken', name: 'Филе куриной грудки или бедро', amountBase: '350 г' },
+        { itemId: 'pasta', name: 'Макароны или лапша', amountBase: '160 г' },
+        { itemId: 'onion_carrot', name: 'Морковь и лук', amountBase: '1 шт + 1 шт' },
+        { itemId: 'dill', name: 'Укроп свежий', amountBase: '2 веточки' },
+      ],
+      steps: [
+        'Сварите курицу в 1,8 л воды 15 минут, снимите пену.',
+        'Добавьте нарезанные морковь и лук, варите 7 минут.',
+        'Всыпьте макароны, варите ещё 7 минут до готовности и посыпьте укропом.',
+      ],
+      diets: ['omnivore'],
+      tags: ['gluten', 'onion'],
+      equipmentSets: [['stove'], ['multicooker']],
+      priceForTwo: 225,
+      batchFriendly: true,
+      categoryLabel: 'Лёгкий суп · 30 мин',
+      proteinG: 25,
+      carbsG: 38,
+      isFarmerFresh: true,
+      priceCategory: 'farmer',
+    },
+    {
+      id: 'ru-ln-chicken-buckwheat',
+      slot: 'lunch',
+      dish: 'Куриная грудка с гречкой и томатами',
+      time: '25 мин',
+      portions: '4 порции',
+      image: '/images/dishes/ru-dn-cutlets-buckwheat.webp',
+      note: 'Чистый белок, медленные углеводы и свежие овощи — идеален на ссобойку.',
+      leftover: 'Хорошо держит вкус 2 дня в контейнере',
+      requiredItemIds: ['chicken', 'buckwheat', 'cucumber_tomato', 'dill'],
+      ingredients: [
+        { itemId: 'chicken', name: 'Филе куриной грудки', amountBase: '450 г' },
+        { itemId: 'buckwheat', name: 'Гречка ядрица', amountBase: '220 г' },
+        { itemId: 'cucumber_tomato', name: 'Помидоры и огурцы', amountBase: '250 г' },
+        { itemId: 'dill', name: 'Укроп свежий', amountBase: '2 веточки' },
+      ],
+      steps: [
+        'Отварите гречку 1:2 на тихом огне 15 минут.',
+        'Нарежьте грудку полосками и обжарьте на сковороде с солью по 4 минуты с каждой стороны.',
+        'Подайте с нарезанными томатами, огурцами и укропом.',
+      ],
+      diets: ['omnivore'],
+      tags: [],
+      equipmentSets: [['stove'], ['grill_pan']],
+      priceForTwo: 260,
+      batchFriendly: true,
+      categoryLabel: 'Белок и гречка',
+      proteinG: 36,
+      carbsG: 48,
+      isFarmerFresh: true,
+      priceCategory: 'farmer',
+    },
+    {
+      id: 'ru-ln-vinaigrette',
+      slot: 'lunch',
+      dish: 'Домашний винегрет со свёклой и картофелем',
+      time: '30 мин',
+      portions: '4–5 порций',
+      image: '/images/dishes/ru-ln-borscht.webp',
+      note: 'Сытный овощной салат из сезонных корнеплодов — вкусно и холодный, и с собой.',
+      leftover: 'Отлично стоит в холодильнике 2–3 дня',
+      requiredItemIds: ['ext_beet', 'potato', 'onion_carrot', 'dill'],
+      ingredients: [
+        { itemId: 'ext_beet', name: 'Свёкла свежая', amountBase: '350 г' },
+        { itemId: 'potato', name: 'Картофель', amountBase: '350 г' },
+        { itemId: 'onion_carrot', name: 'Морковь и лук', amountBase: '2 шт' },
+        { itemId: 'dill', name: 'Укроп свежий', amountBase: '2 веточки' },
+        { isPantry: true, name: 'Растительное масло', amountBase: '2 ст. л.' },
+      ],
+      steps: [
+        'Отварите свёклу, картофель и морковь в кожуре или кубиками до мягкости и остудите.',
+        'Нарежьте овощи небольшими кубиками, добавьте мелко рубленый лук и зелень.',
+        'Заправьте ароматным растительным маслом и посолите.',
+      ],
+      diets: ['omnivore', 'pescatarian', 'vegetarian', 'vegan'],
+      tags: ['onion'],
+      equipmentSets: [['stove'], ['multicooker']],
+      priceForTwo: 115,
+      batchFriendly: true,
+      categoryLabel: 'Салат · клетчатка',
+      proteinG: 5,
+      carbsG: 34,
+      category: 'salad',
+      priceCategory: 'budget',
+    },
+    {
+      id: 'ru-sl-veg-mix',
+      slot: 'lunch',
+      dish: 'Свежий салат из огурцов, помидоров и укропа',
+      time: '7 мин',
+      portions: '2–3 порции',
+      image: '/images/dishes/ru-bf-veggie-toasts.webp',
+      note: 'Лёгкий витаминный салат без плиты — добавляет свежести в любой обед.',
+      requiredItemIds: ['cucumber_tomato', 'dill'],
+      ingredients: [
+        { itemId: 'cucumber_tomato', name: 'Огурцы и помидоры черри', amountBase: '350 г' },
+        { itemId: 'dill', name: 'Укроп и петрушка', amountBase: '3 веточки' },
+        { isPantry: true, name: 'Растительное масло', amountBase: '1 ст. л.' },
+      ],
+      steps: [
+        'Крупно нарежьте огурцы и помидоры черри.',
+        'Порубите укроп и петрушку, заправьте растительным маслом и щепоткой соли.',
+      ],
+      diets: ['omnivore', 'pescatarian', 'vegetarian', 'vegan'],
+      tags: [],
+      equipmentSets: [],
+      priceForTwo: 115,
+      batchFriendly: false,
+      categoryLabel: 'Свежий салат · 7 мин',
+      proteinG: 3,
+      carbsG: 12,
+      category: 'salad',
+      priceCategory: 'budget',
+    },
+    {
+      id: 'ru-sl-chicken-warm',
+      slot: 'lunch',
+      dish: 'Тёплый фермерский салат с куриной печенью и томатами',
+      time: '18 мин',
+      portions: '2–3 порции',
+      image: '/images/dishes/ru-ln-buckwheat-liver.webp',
+      note: 'Богатый железом и белком салат из фермерской печени со свежими томатами и зеленью.',
+      requiredItemIds: ['ext_liver', 'cucumber_tomato', 'dill'],
+      ingredients: [
+        { itemId: 'ext_liver', name: 'Печень куриная охлаждённая', amountBase: '300 г' },
+        { itemId: 'cucumber_tomato', name: 'Помидоры черри и огурцы', amountBase: '300 г' },
+        { itemId: 'dill', name: 'Укроп и петрушка', amountBase: '3 веточки' },
+        { isPantry: true, name: 'Растительное масло', amountBase: '1 ст. л.' },
+      ],
+      steps: [
+        'Обсушите печень и обжарьте на среднем огне по 3–4 минуты с каждой стороны до готовности.',
+        'Выложите на тарелку нарезанные черри, огурцы и зелень.',
+        'Добавьте сверху тёплую печень, сбрызните маслом и слегка посолите.',
+      ],
+      diets: ['omnivore'],
+      tags: [],
+      equipmentSets: [['stove'], ['grill_pan']],
+      priceForTwo: 245,
+      batchFriendly: false,
+      categoryLabel: 'Фермерский салат · железо',
+      proteinG: 26,
+      carbsG: 14,
+      category: 'salad',
+      priceCategory: 'farmer',
+      isFarmerFresh: true,
     },
   ],
 
@@ -1079,6 +1339,229 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       carbsG: 38,
       tier: 'comfort',
       omega3: true,
+      priceCategory: 'premium',
+    },
+    {
+      id: 'ru-dn-pasta-bake',
+      slot: 'dinner',
+      dish: 'Макароны с курицей под сметанной заливкой',
+      time: '25 мин',
+      portions: '4 порции',
+      image: '/images/dishes/ru-ln-chicken-pasta.webp',
+      note: 'Нежная запеканка или сковорода с курицей и сметаной — удобно на два вечера.',
+      leftover: 'Разогревается за 3 минуты на следующий день',
+      requiredItemIds: ['pasta', 'chicken', 'eggs', 'sourcream'],
+      ingredients: [
+        { itemId: 'pasta', name: 'Макароны перья', amountBase: '250 г' },
+        { itemId: 'chicken', name: 'Филе куриной грудки', amountBase: '350 г' },
+        { itemId: 'eggs', name: 'Яйцо куриное С1', amountBase: '1 шт' },
+        { itemId: 'sourcream', name: 'Сметана 15%', amountBase: '3 ст. л.' },
+      ],
+      steps: [
+        'Отварите макароны до полуготовности и обжарьте нарезанную курицу 7 минут.',
+        'Смешайте яйцо со сметаной и щепоткой соли.',
+        'Соедините макароны с курицей, полейте заливкой и прогрейте под крышкой или в духовке 10 минут.',
+      ],
+      diets: ['omnivore'],
+      tags: ['gluten', 'eggs', 'lactose'],
+      equipmentSets: [['stove'], ['oven']],
+      priceForTwo: 255,
+      batchFriendly: true,
+      categoryLabel: 'Сытный ужин',
+      proteinG: 31,
+      carbsG: 58,
+      isFarmerFresh: true,
+      priceCategory: 'farmer',
+    },
+    {
+      id: 'ru-dn-chicken-sourcream',
+      slot: 'dinner',
+      dish: 'Тушёная курица в сметане с картофелем',
+      time: '35 мин',
+      portions: '4–5 порций',
+      image: '/images/dishes/ru-ln-potato-chicken-tray.webp',
+      note: 'Домашняя классика без лишних усилий: нежная курица в сметанной подливке и отварной картофель.',
+      leftover: 'Отлично стоит 2–3 дня в холодильнике',
+      requiredItemIds: ['chicken', 'potato', 'sourcream', 'onion_carrot', 'dill'],
+      ingredients: [
+        { itemId: 'chicken', name: 'Куриное бедро или филе', amountBase: '450 г' },
+        { itemId: 'potato', name: 'Картофель', amountBase: '600 г' },
+        { itemId: 'sourcream', name: 'Сметана 15%', amountBase: '3 ст. л.' },
+        { itemId: 'onion_carrot', name: 'Лук и морковь', amountBase: '2 шт' },
+        { itemId: 'dill', name: 'Укроп свежий', amountBase: '2 веточки' },
+      ],
+      steps: [
+        'Отварите очищенный картофель в подсоленной воде 20 минут.',
+        'Обжарьте кусочки курицы с луком и морковью 8 минут, добавьте сметану и полстакана воды.',
+        'Тушите под крышкой 12 минут и подавайте с картофелем и укропом.',
+      ],
+      diets: ['omnivore'],
+      tags: ['lactose', 'onion'],
+      equipmentSets: [['stove'], ['multicooker']],
+      priceForTwo: 265,
+      batchFriendly: true,
+      categoryLabel: 'Фермерский ужин',
+      proteinG: 30,
+      carbsG: 46,
+      isFarmerFresh: true,
+      priceCategory: 'farmer',
+    },
+    {
+      id: 'ru-dn-fish-cutlets',
+      slot: 'dinner',
+      dish: 'Рыбные биточки из минтая с гречкой',
+      time: '30 мин',
+      portions: '4 порции',
+      image: '/images/dishes/ru-dn-fish-potato.webp',
+      note: 'Мягкие сочные биточки с гречкой — вкусная альтернатива обычной запечённой рыбе.',
+      leftover: 'Подходят для контейнера на работу',
+      requiredItemIds: ['fish', 'buckwheat', 'eggs', 'onion_carrot'],
+      ingredients: [
+        { itemId: 'fish', name: 'Филе минтая', amountBase: '450 г' },
+        { itemId: 'buckwheat', name: 'Гречка ядрица', amountBase: '200 г' },
+        { itemId: 'eggs', name: 'Яйцо куриное С1', amountBase: '1 шт' },
+        { itemId: 'onion_carrot', name: 'Лук репчатый', amountBase: '1 шт' },
+      ],
+      steps: [
+        'Отварите гречку 1:2 на тихом огне 15 минут.',
+        'Мелко порубите филе минтая, смешайте с тёртым луком, яйцом, солью и ложкой муки.',
+        'Обжарьте биточки по 4 минуты с каждой стороны и подавайте с гречкой.',
+      ],
+      diets: ['omnivore', 'pescatarian'],
+      tags: ['fish', 'eggs', 'onion', 'gluten'],
+      equipmentSets: [['stove'], ['steamer']],
+      priceForTwo: 255,
+      batchFriendly: true,
+      categoryLabel: 'Рыба · без мяса',
+      proteinG: 31,
+      carbsG: 48,
+      priceCategory: 'mid',
+    },
+    {
+      id: 'ru-sl-coleslaw',
+      slot: 'dinner',
+      dish: 'Салат из свежей капусты с морковью и зеленью',
+      time: '10 мин',
+      portions: '3–4 порции',
+      image: '/images/dishes/ru-ln-cabbage-stew.webp',
+      note: 'Хрустящий витаминный салат на каждый день — минимум затрат и много клетчатки.',
+      requiredItemIds: ['cabbage', 'onion_carrot', 'dill'],
+      ingredients: [
+        { itemId: 'cabbage', name: 'Капуста белокочанная', amountBase: '350 г' },
+        { itemId: 'onion_carrot', name: 'Морковь свежая', amountBase: '1 шт' },
+        { itemId: 'dill', name: 'Укроп свежий', amountBase: '2 веточки' },
+        { isPantry: true, name: 'Растительное масло', amountBase: '1 ст. л.' },
+      ],
+      steps: [
+        'Тонко нашинкуйте капусту и разомните со щепоткой соли до мягкости.',
+        'Натрите морковь, добавьте рубленый укроп и заправьте маслом.',
+      ],
+      diets: ['omnivore', 'pescatarian', 'vegetarian', 'vegan'],
+      tags: [],
+      equipmentSets: [],
+      priceForTwo: 75,
+      batchFriendly: true,
+      categoryLabel: 'Салат · витамин C',
+      proteinG: 3,
+      carbsG: 14,
+      category: 'salad',
+      priceCategory: 'budget',
+    },
+    {
+      id: 'ru-sl-beet-curd',
+      slot: 'dinner',
+      dish: 'Салат из свёклы с творогом и сметаной',
+      time: '25 мин',
+      portions: '2–3 порции',
+      image: '/images/dishes/ru-bf-syrniki.webp',
+      note: 'Лёгкий ужин или гарнирный салат с высоким содержанием кальция и клетчатки.',
+      requiredItemIds: ['ext_beet', 'ext_tvorog', 'sourcream', 'dill'],
+      ingredients: [
+        { itemId: 'ext_beet', name: 'Свёкла свежая', amountBase: '300 г' },
+        { itemId: 'ext_tvorog', name: 'Творог 5–9%', amountBase: '150 г' },
+        { itemId: 'sourcream', name: 'Сметана 15%', amountBase: '2 ст. л.' },
+        { itemId: 'dill', name: 'Укроп свежий', amountBase: '2 веточки' },
+      ],
+      steps: [
+        'Отварите свёклу до мягкости, остудите и нарежьте кубиками или натрите.',
+        'Соедините с рассыпчатым творогом, рубленым укропом и сметаной.',
+      ],
+      diets: ['omnivore', 'pescatarian', 'vegetarian'],
+      tags: ['lactose'],
+      equipmentSets: [['stove'], ['multicooker']],
+      priceForTwo: 165,
+      batchFriendly: false,
+      categoryLabel: 'Салат · кальций',
+      proteinG: 16,
+      carbsG: 20,
+      category: 'salad',
+      priceCategory: 'mid',
+      isFarmerFresh: true,
+    },
+    {
+      id: 'ru-sl-fish-cherry',
+      slot: 'dinner',
+      dish: 'Салат с красной рыбой, огурцами и черри',
+      time: '12 мин',
+      portions: '2 порции',
+      image: '/images/dishes/ru-dn-salmon-rice.webp',
+      note: 'Лёгкий премиум-салат с красной рыбой, омега-3 и свежими овощами.',
+      requiredItemIds: ['ext_salmon', 'cucumber_tomato', 'dill'],
+      ingredients: [
+        { itemId: 'ext_salmon', name: 'Красная рыба (филе лосося / форели)', amountBase: '180 г' },
+        { itemId: 'cucumber_tomato', name: 'Огурцы и помидоры черри', amountBase: '300 г' },
+        { itemId: 'dill', name: 'Укроп свежий', amountBase: '3 веточки' },
+        { isPantry: true, name: 'Растительное масло', amountBase: '1 ст. л.' },
+      ],
+      steps: [
+        'Нарежьте красную рыбу тонкими ломтиками (или быстро обжарьте по 2 минуты с каждой стороны).',
+        'Соедините с огурцами, половинками черри и укропом, сбрызните маслом.',
+      ],
+      diets: ['omnivore', 'pescatarian'],
+      tags: ['fish'],
+      equipmentSets: [],
+      priceForTwo: 460,
+      batchFriendly: false,
+      categoryLabel: 'Салат · омега-3',
+      proteinG: 26,
+      carbsG: 10,
+      tier: 'comfort',
+      omega3: true,
+      category: 'salad',
+      priceCategory: 'premium',
+    },
+    {
+      id: 'ru-sl-tuna-spinach',
+      slot: 'dinner',
+      dish: 'Салат со шпинатом, тунцом и брынзой',
+      time: '10 мин',
+      portions: '2 порции',
+      image: '/images/dishes/ru-dn-fish-rice.webp',
+      note: 'Белковый салат ресторанного уровня без варки: свежий шпинат, тунец, брынза и хрустящие овощи.',
+      requiredItemIds: ['ext_tuna', 'ext_spinach', 'ext_bryndza', 'cucumber_tomato'],
+      ingredients: [
+        { itemId: 'ext_tuna', name: 'Тунец в собственном соку', amountBase: '185 г' },
+        { itemId: 'ext_spinach', name: 'Шпинат свежий или зелень салатная', amountBase: '120 г' },
+        { itemId: 'ext_bryndza', name: 'Брынза или фета', amountBase: '100 г' },
+        { itemId: 'cucumber_tomato', name: 'Огурцы и помидоры черри', amountBase: '250 г' },
+      ],
+      steps: [
+        'Выложите листья шпината в миску, добавьте нарезанные огурцы и помидоры черри.',
+        'Слейте сок с тунца, выложите рыбу и кубики брынзы сверху.',
+        'Аккуратно перемешайте и сбрызните ложкой растительного масла.',
+      ],
+      diets: ['omnivore', 'pescatarian'],
+      tags: ['fish', 'lactose'],
+      equipmentSets: [],
+      priceForTwo: 390,
+      batchFriendly: false,
+      categoryLabel: 'Салат · белок + зелень',
+      proteinG: 28,
+      carbsG: 12,
+      tier: 'comfort',
+      omega3: true,
+      category: 'salad',
+      priceCategory: 'premium',
     },
   ],
 };
@@ -1145,6 +1628,10 @@ function getDishBases(dish: RussianSwipeDish): string[] {
   if (req.has('chicken') || req.has('ext_drumsticks')) bases.push('chicken');
   if (req.has('ext_liver')) bases.push('liver');
   if (req.has('fish')) bases.push('fish');
+  if (req.has('ext_tuna')) {
+    bases.push('fish');
+    bases.push('tuna');
+  }
   if (req.has('ext_salmon')) {
     bases.push('fish');
     bases.push('salmon');
@@ -1208,6 +1695,39 @@ export function getSafeDishesForSlot(
   return filtered;
 }
 
+export type BudgetDishProfile = 'frugal' | 'balanced' | 'comfort';
+
+export function resolveBudgetDishProfile(
+  budget: number,
+  people: PeopleOption | number,
+  store: StoreName,
+  mealSlotsCount: number
+): BudgetDishProfile {
+  const peopleCount = getPeopleCount(people);
+  const storeMult = Math.max(0.88, STORE_MULTIPLIERS[store] || 1);
+  const mealMult = Math.max(0.58, getMealsMultiplier(Math.max(1, mealSlotsCount)));
+  const normalizedPerPerson = budget / Math.max(0.6, peopleCount) / (mealMult * storeMult);
+  if (normalizedPerPerson >= 2600) return 'comfort';
+  if (normalizedPerPerson >= 1450) return 'balanced';
+  return 'frugal';
+}
+
+export function resolveBudgetTier(
+  budget: number,
+  people: PeopleOption | number,
+  store: StoreName,
+  mealSlotsCount: number
+): BudgetTierId {
+  const peopleCount = getPeopleCount(people);
+  const storeMult = Math.max(0.88, STORE_MULTIPLIERS[store] || 1);
+  const mealMult = Math.max(0.58, getMealsMultiplier(Math.max(1, mealSlotsCount)));
+  const normalizedPerPerson = budget / Math.max(0.6, peopleCount) / (mealMult * storeMult);
+  if (normalizedPerPerson >= 6500) return 'premium';
+  if (normalizedPerPerson >= 4000) return 'farmer';
+  if (normalizedPerPerson >= 2850) return 'comfort';
+  return 'modest';
+}
+
 export function getMatchingDishesForSlot(
   slot: MealSlot,
   dietType: DietType,
@@ -1218,9 +1738,11 @@ export function getMatchingDishesForSlot(
   store: StoreName,
   mealSlotsCount: number,
   customExclusions: string[] = [],
-  equipment: EquipmentId[] = ['stove']
+  equipment: EquipmentId[] = ['stove'],
+  profileOverride?: BudgetDishProfile,
+  options?: { includeSalads?: boolean; budgetTier?: BudgetTierId }
 ): RussianSwipeDish[] {
-  const filtered = getSafeDishesForSlot(
+  const safeAll = getSafeDishesForSlot(
     slot,
     dietType,
     hasRestrictions,
@@ -1228,13 +1750,19 @@ export function getMatchingDishesForSlot(
     customExclusions,
     equipment
   );
+  const nonSalads = safeAll.filter((d) => d.category !== 'salad');
+  const filtered =
+    options?.includeSalads || nonSalads.length === 0 ? safeAll : nonSalads;
 
-  const peopleCount = getPeopleCount(people);
-  const storeMult = STORE_MULTIPLIERS[store] || 1;
+  const profile =
+    profileOverride ?? resolveBudgetDishProfile(budget, people, store, mealSlotsCount);
+  const budgetTier =
+    options?.budgetTier ?? resolveBudgetTier(budget, people, store, mealSlotsCount);
   const mealMult = getMealsMultiplier(Math.max(1, mealSlotsCount));
-  const perPersonBudget = budget / peopleCount;
-  const isTightBudget = perPersonBudget < 2100 * mealMult * storeMult;
-  const isComfortBudget = perPersonBudget >= 2800 * mealMult * storeMult;
+  const isTightBudget = profile === 'frugal';
+  const isComfortBudget = profile === 'comfort';
+  const isPremiumTier = budgetTier === 'premium';
+  const isFarmerTier = budgetTier === 'farmer';
 
   const perSlotTarget =
     (budget / 7 / Math.max(1, mealMult)) * (slot === 'breakfast' ? 0.65 : 1.15);
@@ -1251,12 +1779,25 @@ export function getMatchingDishesForSlot(
       return 0;
     }
     if (isComfortBudget) {
-      const omegaA = a.omega3 ? 1 : 0;
-      const omegaB = b.omega3 ? 1 : 0;
-      if (omegaA !== omegaB) return omegaB - omegaA;
-      const comfortA = a.tier === 'comfort' ? 1 : 0;
-      const comfortB = b.tier === 'comfort' ? 1 : 0;
-      if (comfortA !== comfortB) return comfortB - comfortA;
+      if (isPremiumTier) {
+        const omegaA = a.omega3 ? 1 : 0;
+        const omegaB = b.omega3 ? 1 : 0;
+        if (omegaA !== omegaB) return omegaB - omegaA;
+        const premA = a.priceCategory === 'premium' || a.tier === 'comfort' ? 1 : 0;
+        const premB = b.priceCategory === 'premium' || b.tier === 'comfort' ? 1 : 0;
+        if (premA !== premB) return premB - premA;
+      } else if (isFarmerTier) {
+        const premA = a.omega3 || a.priceCategory === 'premium' ? 1 : 0;
+        const premB = b.omega3 || b.priceCategory === 'premium' ? 1 : 0;
+        if (premA !== premB) return premA - premB;
+        const farmerA = a.isFarmerFresh ? 1 : 0;
+        const farmerB = b.isFarmerFresh ? 1 : 0;
+        if (farmerA !== farmerB) return farmerB - farmerA;
+      } else {
+        const premA = a.omega3 || a.priceCategory === 'premium' ? 1 : 0;
+        const premB = b.omega3 || b.priceCategory === 'premium' ? 1 : 0;
+        if (premA !== premB) return premA - premB;
+      }
       if (a.proteinG !== b.proteinG) return b.proteinG - a.proteinG;
       return costB - costA;
     }
@@ -1287,7 +1828,8 @@ export function getOrderedSlotAlternatives(
   equipment: EquipmentId[] = ['stove'],
   likedDishIds: string[] = [],
   dislikedDishIds: string[] = [],
-  limit = 6
+  limit = 6,
+  options?: { includeSalads?: boolean }
 ): RussianSwipeDish[] {
   const pool = getMatchingDishesForSlot(
     slot,
@@ -1299,7 +1841,9 @@ export function getOrderedSlotAlternatives(
     store,
     mealSlotsCount,
     customExclusions,
-    equipment
+    equipment,
+    undefined,
+    options
   );
   const likedSet = new Set(likedDishIds);
   const dislikedSet = new Set(dislikedDishIds);
@@ -1400,6 +1944,9 @@ export interface PlanBudgetContext {
   customExclusions?: string[];
   equipment?: EquipmentId[];
   includeVitamins: boolean;
+  includeSalads?: boolean;
+  budgetTier?: BudgetTierId;
+  profileOverride?: BudgetDishProfile;
 }
 
 function getKnownItemPriceMap(
@@ -1535,17 +2082,37 @@ export function buildAutoWeeklyPlan(
     ? getKnownItemPriceMap(budgetContext.store, budgetContext.people)
     : null;
   const usedItemIds = new Set<string>();
-  const mealMult = getMealsMultiplier(Math.max(1, ordered.length));
-  const storeMult = budgetContext ? STORE_MULTIPLIERS[budgetContext.store] || 1 : 1;
-  const perPersonBudget = budgetContext
-    ? budgetContext.budget / getPeopleCount(budgetContext.people)
-    : Infinity;
-  const isTightBudget = budgetContext
-    ? perPersonBudget < 2150 * mealMult * storeMult
-    : false;
-  const isComfortBudget = budgetContext
-    ? perPersonBudget >= 2800 * mealMult * storeMult
-    : false;
+  const resolvedProfile: BudgetDishProfile =
+    budgetContext?.profileOverride ??
+    (budgetContext
+      ? resolveBudgetDishProfile(
+          budgetContext.budget,
+          budgetContext.people,
+          budgetContext.store,
+          Math.max(1, ordered.length)
+        )
+      : 'balanced');
+  const isTightBudget = resolvedProfile === 'frugal';
+  const isComfortBudget = resolvedProfile === 'comfort';
+  const includeSalads = Boolean(budgetContext?.includeSalads);
+  const resolvedTier: BudgetTierId =
+    budgetContext?.budgetTier ??
+    (budgetContext
+      ? resolveBudgetTier(
+          budgetContext.budget,
+          budgetContext.people,
+          budgetContext.store,
+          Math.max(1, ordered.length)
+        )
+      : 'comfort');
+  const maxSaladsForTier = !includeSalads
+    ? 0
+    : resolvedTier === 'premium'
+      ? 3
+      : resolvedTier === 'farmer'
+        ? 2
+        : 1;
+  let saladsChosenTotal = 0;
 
   const usedBasesOnDay = new Map<number, Set<string>>();
   for (let i = 0; i < WEEK_DAYS.length; i += 1) {
@@ -1564,16 +2131,34 @@ export function buildAutoWeeklyPlan(
     const chosenInSlotCounts = new Map<string, number>();
     const usedBasesInSlot = new Set<string>();
 
-    for (const block of dishBlocks) {
+    for (let blockIdx = 0; blockIdx < dishBlocks.length; blockIdx += 1) {
+      const block = dishBlocks[blockIdx];
       const isMultiDayBlock = block.length > 1;
-      let bestDish = rotation[0];
+      const hasNonSaladInRotation = rotation.some((d) => d.category !== 'salad');
+      let bestDish = rotation.find((d) => d.category !== 'salad') || rotation[0];
       let bestScore = Infinity;
 
       for (let idx = 0; idx < rotation.length; idx += 1) {
         const cand = rotation[idx];
+        const isLiked = likedIds.has(cand.id);
+        const isSalad = cand.category === 'salad';
+
+        if (isSalad && hasNonSaladInRotation) {
+          if (!includeSalads && !isLiked) continue;
+          if (includeSalads && saladsChosenTotal >= maxSaladsForTier && !isLiked) continue;
+          if (includeSalads && resolvedTier === 'modest' && (cand.priceCategory === 'farmer' || cand.priceCategory === 'premium') && !isLiked) {
+            continue;
+          }
+          if (includeSalads && resolvedTier === 'comfort' && cand.priceCategory === 'premium' && !isLiked) {
+            continue;
+          }
+          if (includeSalads && resolvedTier === 'farmer' && (cand.priceCategory === 'premium' || cand.omega3) && !isLiked) {
+            continue;
+          }
+        }
+
         const candBases = getDishBases(cand);
         const timesUsedInSlot = chosenInSlotCounts.get(cand.id) ?? 0;
-        const isLiked = likedIds.has(cand.id);
 
         // 1. Strongly avoid repeating any dish within the same week when alternatives exist
         const repeatPenalty = timesUsedInSlot * 1000;
@@ -1619,16 +2204,41 @@ export function buildAutoWeeklyPlan(
             ? estimateDishCost(cand, budgetContext.people, budgetContext.store)
             : cand.priceForTwo;
 
+        const isPremDish = Boolean(cand.omega3 || cand.priceCategory === 'premium');
+        const farmerVsPremAdj =
+          resolvedTier === 'farmer'
+            ? (cand.isFarmerFresh ? -145 : 0) + (isPremDish && !isLiked ? 520 : 0)
+            : resolvedTier === 'comfort'
+              ? isPremDish && !isLiked
+                ? 420
+                : 0
+              : resolvedTier === 'premium'
+                ? -(cand.omega3 ? 210 : 0) - (isPremDish || cand.tier === 'comfort' ? 110 : 0)
+                : 0;
+
+        const needGuaranteedSalad =
+          includeSalads &&
+          saladsChosenTotal === 0 &&
+          (slot === 'lunch' || slot === 'dinner') &&
+          blockIdx === dishBlocks.length - 1;
+        const saladBonus =
+          includeSalads && isSalad
+            ? needGuaranteedSalad
+              ? -420
+              : resolvedTier === 'premium' && cand.priceCategory === 'premium'
+                ? -150
+                : resolvedTier === 'farmer' && cand.priceCategory === 'farmer'
+                  ? -150
+                  : -90
+            : 0;
+
         const budgetScore = isTightBudget
           ? marginalCost * 0.65 +
             dishCost * 0.14 +
-            (cand.tier === 'comfort' ? 350 : 0)
+            (cand.tier === 'comfort' || isPremDish ? 350 : 0)
           : isComfortBudget
-            ? marginalCost * 0.04 -
-              (cand.omega3 ? 190 : 0) -
-              (cand.tier === 'comfort' ? 95 : 0) -
-              cand.proteinG * 3.5
-            : marginalCost * 0.08 + (cand.tier === 'comfort' ? 90 : 0);
+            ? marginalCost * 0.04 + farmerVsPremAdj - cand.proteinG * 3.0
+            : marginalCost * 0.08 + farmerVsPremAdj + (cand.tier === 'comfort' ? 90 : 0);
 
         const score =
           repeatPenalty +
@@ -1636,6 +2246,7 @@ export function buildAutoWeeklyPlan(
           sameSlotBaseOverlap * 95 +
           sameDayBaseOverlap * 160 +
           batchBonus +
+          saladBonus +
           budgetScore +
           idx * 0.25;
 
@@ -1646,6 +2257,9 @@ export function buildAutoWeeklyPlan(
       }
 
       const chosen = bestDish;
+      if (chosen.category === 'salad') {
+        saladsChosenTotal += 1;
+      }
       chosenInSlotCounts.set(chosen.id, (chosenInSlotCounts.get(chosen.id) ?? 0) + 1);
       for (const reqId of chosen.requiredItemIds) {
         usedItemIds.add(reqId);
@@ -1667,9 +2281,56 @@ export function buildAutoWeeklyPlan(
   return plan;
 }
 
+const VITAMIN_PRIORITY_ORDER = [
+  'vit_fruits',
+  'vit_citrus',
+  'vit_berries',
+  'vit_nuts',
+  'vit_honey',
+] as const;
+
 /**
- * Generates a budget-aware plan and scaled shopping list, applying economy swaps
- * in descending ruble savings order whenever cost exceeds budget (when autoAdjust is on).
+ * Selects only the vitamin items that fit inside leftover spare budget after the food core.
+ * Ensures higher budgets monotonically afford more vitamins and never trigger false over-budget jumps.
+ */
+export function selectAffordableVitaminIds(
+  spareBudget: number,
+  store: StoreName,
+  people: PeopleOption | number,
+  excludedTags: string[] = [],
+  customExclusions: string[] = []
+): string[] {
+  if (spareBudget <= 0) return [];
+  const { tagIds, freeTerms } = resolveEffectiveExclusions(excludedTags, customExclusions);
+  const allowed = filterVitaminItemsByPrefs(VITAMIN_ITEMS, tagIds).filter(
+    (v) => !isItemBlockedByCustomTerms(v.name, freeTerms)
+  );
+  const effectiveEaters = getPeopleCount(people);
+  const vitPacks = Math.max(1, Math.ceil(effectiveEaters / 2.5));
+  const byId = new Map(allowed.map((v) => [v.id, v]));
+
+  let remaining = Math.max(0, Math.floor(spareBudget));
+  const picked: string[] = [];
+  for (const id of VITAMIN_PRIORITY_ORDER) {
+    const item = byId.get(id);
+    if (!item) continue;
+    const cost = getItemPriceForStore(
+      { ...item, packsCount: vitPacks },
+      store,
+      effectiveEaters
+    );
+    if (cost <= remaining) {
+      picked.push(item.id);
+      remaining -= cost;
+    }
+  }
+  return picked;
+}
+
+/**
+ * Generates a budget-aware plan and scaled shopping list:
+ * 1) Evaluates dish profiles downward (comfort -> balanced -> frugal) on the food core first.
+ * 2) Adds only the vitamins that fit inside remaining spare budget (`budget - coreTotal`).
  */
 export function generateBudgetPlanAndList(
   params: PlanBudgetContext & {
@@ -1688,51 +2349,28 @@ export function generateBudgetPlanAndList(
   standardTotal: number;
   minTotal: number;
   actualTotal: number;
+  coreTotal: number;
   appliedEconomy: boolean;
+  affordableVitaminIds: string[];
+  hasHoneyAndNuts: boolean;
+  hasOmega3: boolean;
+  budgetTier: BudgetTierId;
+  hasSalads: boolean;
 } {
   const count = Math.max(1, params.mealSlots.length);
   const customExcl = params.customExclusions || [];
   const equipment = params.equipment || ['stove'];
   const effectiveEaters = getPeopleCount(params.people);
-
-  const pools: Record<MealSlot, RussianSwipeDish[]> = {
-    breakfast: getMatchingDishesForSlot(
-      'breakfast',
-      params.dietType,
-      params.hasRestrictions,
-      params.excludedTags,
-      params.budget,
-      effectiveEaters,
-      params.store,
-      count,
-      customExcl,
-      equipment
-    ),
-    lunch: getMatchingDishesForSlot(
-      'lunch',
-      params.dietType,
-      params.hasRestrictions,
-      params.excludedTags,
-      params.budget,
-      effectiveEaters,
-      params.store,
-      count,
-      customExcl,
-      equipment
-    ),
-    dinner: getMatchingDishesForSlot(
-      'dinner',
-      params.dietType,
-      params.hasRestrictions,
-      params.excludedTags,
-      params.budget,
-      effectiveEaters,
-      params.store,
-      count,
-      customExcl,
-      equipment
-    ),
-  };
+  const includeSalads = Boolean(params.includeSalads);
+  const resolvedTier =
+    params.budgetTier ??
+    resolveBudgetTier(params.budget, effectiveEaters, params.store, count);
+  const { tagIds } = resolveEffectiveExclusions(
+    params.hasRestrictions ? params.excludedTags : [],
+    customExcl
+  );
+  const hasAnyRestriction =
+    params.hasRestrictions || tagIds.length > 0 || customExcl.length > 0;
 
   const resolvedCookDays =
     params.cookDays && params.cookDays.length > 0
@@ -1744,71 +2382,211 @@ export function generateBudgetPlanAndList(
     params.repeatDays ??
     (params.prepDays === '1' ? 1 : params.prepDays === '3' ? 3 : DEFAULT_REPEAT_DAYS);
 
-  const plan = buildAutoWeeklyPlan(
-    params.mealSlots,
-    resolvedCookDays,
-    new Set(params.likedDishIds || []),
-    new Set(params.dislikedDishIds || []),
-    pools,
-    params,
-    resolvedRepeatDays
-  );
-
-  const { tagIds } = resolveEffectiveExclusions(
-    params.hasRestrictions ? params.excludedTags : [],
-    customExcl
-  );
-
-  const baseItems = buildShoppingListForWeeklyPlan(
-    plan,
-    params.mealSlots,
-    params.dietType,
-    params.hasRestrictions || tagIds.length > 0 || customExcl.length > 0,
-    tagIds,
-    params.includeVitamins,
-    params.prevItems || [],
-    effectiveEaters,
-    customExcl,
-    { preserveCustomizations: false }
-  );
-
   const sumItems = (arr: ShoppingItem[]) =>
     arr
       .filter((i) => !i.inHome)
       .reduce((sum, i) => sum + getItemPriceForStore(i, params.store, effectiveEaters), 0);
 
-  const standardTotal = sumItems(baseItems);
-  const fullEconomyItems = applyEconomyMode(baseItems, params.dietType, tagIds);
-  const minTotal = sumItems(fullEconomyItems);
+  const targetProfile =
+    params.profileOverride ??
+    resolveBudgetDishProfile(params.budget, effectiveEaters, params.store, count);
 
-  let finalItems = baseItems;
-  let appliedEconomy = false;
+  const candidateProfiles: BudgetDishProfile[] =
+    targetProfile === 'comfort'
+      ? ['comfort', 'balanced', 'frugal']
+      : targetProfile === 'balanced'
+        ? ['balanced', 'frugal']
+        : ['frugal'];
 
-  if (params.autoAdjustEconomy) {
-    if (standardTotal > params.budget) {
-      const res = applyEconomySwapsToBudget(
-        baseItems,
-        params.budget,
-        params.store,
-        effectiveEaters,
+  const likedSet = new Set(params.likedDishIds || []);
+  const dislikedSet = new Set(params.dislikedDishIds || []);
+
+  let chosen: {
+    plan: Record<string, Partial<Record<MealSlot, string>>>;
+    coreStdItems: ShoppingItem[];
+    coreStdTotal: number;
+    coreMinTotal: number;
+    coreEffectiveItems: ShoppingItem[];
+    coreEffectiveTotal: number;
+    appliedEconomy: boolean;
+  } | null = null;
+
+  for (const profile of candidateProfiles) {
+    const pools: Record<MealSlot, RussianSwipeDish[]> = {
+      breakfast: getMatchingDishesForSlot(
+        'breakfast',
         params.dietType,
-        tagIds
-      );
-      finalItems = res.items;
-      appliedEconomy = res.appliedCount > 0;
-    } else {
-      finalItems = fullEconomyItems;
-      appliedEconomy = true;
+        params.hasRestrictions,
+        params.excludedTags,
+        params.budget,
+        effectiveEaters,
+        params.store,
+        count,
+        customExcl,
+        equipment,
+        profile,
+        { includeSalads, budgetTier: resolvedTier }
+      ),
+      lunch: getMatchingDishesForSlot(
+        'lunch',
+        params.dietType,
+        params.hasRestrictions,
+        params.excludedTags,
+        params.budget,
+        effectiveEaters,
+        params.store,
+        count,
+        customExcl,
+        equipment,
+        profile,
+        { includeSalads, budgetTier: resolvedTier }
+      ),
+      dinner: getMatchingDishesForSlot(
+        'dinner',
+        params.dietType,
+        params.hasRestrictions,
+        params.excludedTags,
+        params.budget,
+        effectiveEaters,
+        params.store,
+        count,
+        customExcl,
+        equipment,
+        profile,
+        { includeSalads, budgetTier: resolvedTier }
+      ),
+    };
+
+    const plan = buildAutoWeeklyPlan(
+      params.mealSlots,
+      resolvedCookDays,
+      likedSet,
+      dislikedSet,
+      pools,
+      { ...params, includeSalads, budgetTier: resolvedTier, profileOverride: profile },
+      resolvedRepeatDays
+    );
+
+    const coreStdItems = buildShoppingListForWeeklyPlan(
+      plan,
+      params.mealSlots,
+      params.dietType,
+      hasAnyRestriction,
+      tagIds,
+      false,
+      params.prevItems || [],
+      effectiveEaters,
+      customExcl,
+      { preserveCustomizations: false }
+    );
+
+    const coreStdTotal = sumItems(coreStdItems);
+    const fullEconomyCore = applyEconomyMode(coreStdItems, params.dietType, tagIds);
+    const coreMinTotal = sumItems(fullEconomyCore);
+
+    let coreEffectiveItems = coreStdItems;
+    let appliedEconomy = false;
+    if (params.autoAdjustEconomy) {
+      if (coreStdTotal > params.budget) {
+        const res = applyEconomySwapsToBudget(
+          coreStdItems,
+          params.budget,
+          params.store,
+          effectiveEaters,
+          params.dietType,
+          tagIds
+        );
+        coreEffectiveItems = res.items;
+        appliedEconomy = res.appliedCount > 0;
+      } else {
+        coreEffectiveItems = fullEconomyCore;
+        appliedEconomy = true;
+      }
+    }
+
+    const coreEffectiveTotal = sumItems(coreEffectiveItems);
+    chosen = {
+      plan,
+      coreStdItems,
+      coreStdTotal,
+      coreMinTotal,
+      coreEffectiveItems,
+      coreEffectiveTotal,
+      appliedEconomy,
+    };
+
+    const fitsCore = params.autoAdjustEconomy
+      ? coreMinTotal <= params.budget
+      : coreStdTotal <= params.budget;
+    if (fitsCore) {
+      break;
+    }
+  }
+
+  const finalCore = chosen!;
+  const vitaminSpare = Math.max(0, params.budget - finalCore.coreEffectiveTotal);
+  const affordableVitaminIds = selectAffordableVitaminIds(
+    vitaminSpare,
+    params.store,
+    effectiveEaters,
+    tagIds,
+    customExcl
+  );
+
+  let finalItems = finalCore.coreEffectiveItems;
+  let vitCost = 0;
+
+  if (params.includeVitamins && affordableVitaminIds.length > 0) {
+    const allowedSet = new Set(affordableVitaminIds);
+    const withVitRaw = buildShoppingListForWeeklyPlan(
+      finalCore.plan,
+      params.mealSlots,
+      params.dietType,
+      hasAnyRestriction,
+      tagIds,
+      true,
+      params.prevItems || [],
+      effectiveEaters,
+      customExcl,
+      { preserveCustomizations: false, allowedVitaminIds: allowedSet }
+    );
+    const onlyVitItems = withVitRaw.filter((i) => VITAMIN_ITEM_IDS.has(i.id));
+    vitCost = sumItems(onlyVitItems);
+    finalItems = [...finalCore.coreEffectiveItems, ...onlyVitItems];
+  }
+
+  const orderedSlots = getOrderedMealSlots(params.mealSlots);
+  let hasOmega3 = false;
+  let hasSalads = false;
+  for (const day of WEEK_DAYS) {
+    for (const slot of orderedSlots) {
+      const dish = findAnyRussianDish(slot, finalCore.plan[day.id]?.[slot]);
+      if (dish) {
+        if (dish.omega3 || dish.requiredItemIds.includes('ext_salmon')) {
+          hasOmega3 = true;
+        }
+        if (dish.category === 'salad') {
+          hasSalads = true;
+        }
+      }
     }
   }
 
   return {
-    plan,
+    plan: finalCore.plan,
     items: finalItems,
-    standardTotal,
-    minTotal,
+    standardTotal: finalCore.coreStdTotal + vitCost,
+    minTotal: finalCore.coreMinTotal,
     actualTotal: sumItems(finalItems),
-    appliedEconomy,
+    coreTotal: finalCore.coreEffectiveTotal,
+    appliedEconomy: finalCore.appliedEconomy,
+    affordableVitaminIds,
+    hasHoneyAndNuts:
+      affordableVitaminIds.includes('vit_honey') ||
+      affordableVitaminIds.includes('vit_nuts'),
+    hasOmega3,
+    budgetTier: resolvedTier,
+    hasSalads,
   };
 }
 
@@ -2063,6 +2841,36 @@ const EXTRA_PLAN_ITEMS: Record<string, Omit<ShoppingItem, 'checked' | 'inHome'>>
     usage: 'на тосты с рыбой',
     swaps: [],
   },
+  ext_tuna: {
+    id: 'ext_tuna',
+    name: 'Тунец в собственном соку',
+    unit: '1 банка (185 г)',
+    packCount: 1,
+    dept: 'Мясо и рыба',
+    price: 189,
+    usage: 'в белковый салат со шпинатом',
+    swaps: [],
+  },
+  ext_bryndza: {
+    id: 'ext_bryndza',
+    name: 'Брынза или фета',
+    unit: '200 г',
+    packGrams: 200,
+    dept: 'Молочное и яйца',
+    price: 169,
+    usage: 'в свежий салат с зеленью',
+    swaps: [],
+  },
+  ext_spinach: {
+    id: 'ext_spinach',
+    name: 'Шпинат свежий или салатная зелень',
+    unit: '125 г',
+    packGrams: 125,
+    dept: 'Овощи и зелень',
+    price: 129,
+    usage: 'основа для салата с тунцом',
+    swaps: [],
+  },
 };
 
 function isItemBlockedByCustomTerms(itemName: string, freeTerms: string[]): boolean {
@@ -2086,7 +2894,7 @@ export function buildShoppingListForWeeklyPlan(
   prevItems: ShoppingItem[],
   people: PeopleOption | number = 2,
   customExclusions: string[] = [],
-  options?: { preserveCustomizations?: boolean }
+  options?: { preserveCustomizations?: boolean; allowedVitaminIds?: Set<string> }
 ): ShoppingItem[] {
   const preserveCustomizations = options?.preserveCustomizations ?? true;
   const ordered = getOrderedMealSlots(mealSlots);
@@ -2324,7 +3132,9 @@ export function buildShoppingListForWeeklyPlan(
 
     if (ext.id === 'ext_tvorog' && (dietType === 'vegan' || blocked.has('lactose'))) continue;
     if (ext.id === 'ext_cream_cheese' && (dietType === 'vegan' || blocked.has('lactose'))) continue;
+    if (ext.id === 'ext_bryndza' && (dietType === 'vegan' || blocked.has('lactose'))) continue;
     if (ext.id === 'ext_salmon' && (dietType === 'vegetarian' || dietType === 'vegan' || blocked.has('fish'))) continue;
+    if (ext.id === 'ext_tuna' && (dietType === 'vegetarian' || dietType === 'vegan' || blocked.has('fish'))) continue;
     if (ext.id === 'ext_hummus' && blocked.has('sesame')) continue;
     if (ext.id === 'ext_varenyky' && blocked.has('gluten')) continue;
     if ((ext.id === 'ext_liver' || ext.id === 'ext_drumsticks') && dietType !== 'omnivore') {
@@ -2356,7 +3166,9 @@ export function buildShoppingListForWeeklyPlan(
 
   if (includeVitamins) {
     const allowedVitamins = filterVitaminItemsByPrefs(VITAMIN_ITEMS, Array.from(blocked)).filter(
-      (v) => !isItemBlockedByCustomTerms(v.name, freeTerms)
+      (v) =>
+        !isItemBlockedByCustomTerms(v.name, freeTerms) &&
+        (!options?.allowedVitaminIds || options.allowedVitaminIds.has(v.id))
     );
     const vitPacks = Math.max(1, Math.ceil(effectiveEaters / 2.5));
     for (const v of allowedVitamins) {

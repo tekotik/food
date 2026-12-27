@@ -109,7 +109,7 @@ export default function StartView({ onNavigate }: StartViewProps) {
 
             <p className="text-[16px] sm:text-[17px] leading-[1.58] text-[#5F5C55] max-w-[48ch] pt-1">
               Выберите магазин рядом с домом, число людей, график готовки и бюджет —
-              ДонБатон откроет пошаговое приложение с честным списком покупок по отделам
+              ДжонБатон откроет пошаговое приложение с честным списком покупок по отделам
               и экономией, которую сразу видно в рублях.
             </p>
           </div>
@@ -237,7 +237,7 @@ export default function StartView({ onNavigate }: StartViewProps) {
 
             <div className="rounded-2xl bg-[#E6F5EB] p-4 space-y-2.5">
               <div className="text-[13px] font-semibold text-[#157A3B]">
-                С планом ДонБатон
+                С планом ДжонБатон
               </div>
               <ul className="space-y-2 text-[14px] text-[#114B26]">
                 <li className="flex items-start gap-2">

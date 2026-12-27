@@ -258,14 +258,6 @@ export default function SetupWizardView({
   const pct = ((clamped - bounds.min) / (bounds.max - bounds.min)) * 100;
   const activeMealsCount = Math.max(1, mealSlots.length);
 
-  const vitaminInfo = getVitaminReserve(
-    budget,
-    effectiveEaters,
-    store,
-    activeMealsCount,
-    lunchbox ? lunchboxCount : 0
-  );
-
   const planEst = generateBudgetPlanAndList({
     budget,
     people: effectiveEaters,
@@ -275,7 +267,7 @@ export default function SetupWizardView({
     excludedTags,
     customExclusions,
     equipment,
-    includeVitamins: includeVitamins && vitaminInfo.available,
+    includeVitamins,
     mealSlots,
     cookDays,
     repeatDays,
@@ -284,18 +276,22 @@ export default function SetupWizardView({
     autoAdjustEconomy,
   });
 
+  const vitaminInfo = getVitaminReserve(
+    budget,
+    effectiveEaters,
+    store,
+    activeMealsCount,
+    lunchbox ? lunchboxCount : 0,
+    planEst.coreTotal
+  );
+
   const freshnessSchedule = getWeekFreshnessSchedule(cookDays, repeatDays);
   const activePreset = findMatchingCookPreset(cookDays, repeatDays);
   const hasChildren = childrenCount > 0;
 
-  const actualSpareForVitamins = Math.floor((budget - planEst.standardTotal) / 50) * 50;
   const canOfferVitamins =
-    vitaminInfo.available &&
-    budget >= planEst.standardTotal &&
-    actualSpareForVitamins >= 450;
-  const displayedVitaminReserve = canOfferVitamins
-    ? Math.min(vitaminInfo.amount, actualSpareForVitamins)
-    : 0;
+    vitaminInfo.available && planEst.affordableVitaminIds.length > 0;
+  const displayedVitaminReserve = canOfferVitamins ? vitaminInfo.amount : 0;
 
   const estTotal = planEst.actualTotal;
   const low = Math.round((estTotal * 0.9) / 10) * 10;
@@ -305,6 +301,8 @@ export default function SetupWizardView({
     actualMinTotal: planEst.minTotal,
     actualEstTotal: planEst.standardTotal,
     displayMouths,
+    hasVitaminsIncluded: includeVitamins && planEst.affordableVitaminIds.length > 0,
+    hasOmega3: planEst.hasOmega3,
   });
 
   const handleSubmitCustomExclusion = (e: React.FormEvent) => {
@@ -983,6 +981,17 @@ export default function SetupWizardView({
                   <div className="text-[13px] font-medium text-[#5F5C55] mt-0.5 tabular-nums">
                     ≈ {formatRub(insight.perPerson)} на человека · ~{formatRub(insight.perDay)} в день
                   </div>
+                  <div
+                    className={`mt-2 mx-auto max-w-md rounded-xl px-3 py-1.5 text-[12px] font-medium leading-snug border ${
+                      insight.tone === 'red'
+                        ? 'bg-[#FDF0EE] border-[#F0BFB8] text-[#8A1C13]'
+                        : insight.tone === 'amber'
+                          ? 'bg-[#FDF2E0] border-[#F2D194] text-[#7A4300]'
+                          : 'bg-[#E6F5EB] border-[#BCE3C8] text-[#115C2C]'
+                    }`}
+                  >
+                    {insight.nutrientsShort}
+                  </div>
                 </div>
 
                 <div>
@@ -1022,9 +1031,9 @@ export default function SetupWizardView({
 
                 {/* 4 budget tier level cards (no ruble preset buttons) */}
                 {(() => {
-                  const mealMult = getMealsMultiplier(activeMealsCount);
-                  const storeMult = Math.max(0.85, STORE_MULTIPLIERS[store] || 1);
-                  const tierScale = effectiveEaters * mealMult * storeMult;
+                  const tierMealMult = Math.max(0.58, getMealsMultiplier(activeMealsCount));
+                  const storeMult = Math.max(0.88, STORE_MULTIPLIERS[store] || 1);
+                  const tierScale = effectiveEaters * tierMealMult * storeMult;
                   const clampTier = (perPerson: number) =>
                     Math.min(
                       bounds.max,
@@ -1048,25 +1057,25 @@ export default function SetupWizardView({
                       id: 'modest',
                       title: 'Скромный',
                       hint: 'крупы, овощи, курица',
-                      targetBudget: clampTier(1950),
+                      targetBudget: clampTier(2550),
                     },
                     {
                       id: 'comfort',
                       title: 'Комфортный',
                       hint: 'рыба, сыр, фрукты',
-                      targetBudget: clampTier(3400),
+                      targetBudget: clampTier(3750),
                     },
                     {
                       id: 'business',
                       title: 'Бизнес',
                       hint: 'лосось, ягоды, орехи',
-                      targetBudget: clampTier(5600),
+                      targetBudget: clampTier(6900),
                     },
                     {
                       id: 'premium',
                       title: 'Премиум',
                       hint: 'полная свобода выбора',
-                      targetBudget: clampTier(8200),
+                      targetBudget: clampTier(9000),
                     },
                   ];
                   return (
@@ -1140,7 +1149,7 @@ export default function SetupWizardView({
                             }`}
                           >
                             {store} · {getCookScheduleLabel(cookDays, repeatDays)}
-                            {includeVitamins && vitaminInfo.available ? ' · + витамины' : ''}
+                            {includeVitamins && planEst.affordableVitaminIds.length > 0 ? ' · + витамины' : ''}
                             {autoAdjustEconomy ? ' · автоподстройка' : ''}
                           </div>
                           <div
@@ -1313,21 +1322,25 @@ export default function SetupWizardView({
                 {/* Extra vitamins card (shown ONLY when actual budget has real surplus) */}
                 {canOfferVitamins &&
                   (() => {
-                    const blocked = new Set(hasRestrictions ? excludedTags : []);
-                    const vitItems: string[] = [];
-                    if (!blocked.has('honey')) vitItems.push('мёд');
-                    if (!blocked.has('nuts') && !blocked.has('peanuts')) vitItems.push('орехи');
-                    vitItems.push('ягоды', 'фрукты');
-                    if (!blocked.has('citrus')) vitItems.push('цитрусы');
+                    const vitNamesMap: Record<string, string> = {
+                      vit_fruits: 'фрукты',
+                      vit_citrus: 'цитрусы',
+                      vit_berries: 'ягоды',
+                      vit_nuts: 'орехи',
+                      vit_honey: 'мёд',
+                    };
+                    const vitItems = planEst.affordableVitaminIds
+                      .map((id) => vitNamesMap[id])
+                      .filter(Boolean);
                     const vitList =
                       vitItems.length > 1
                         ? `${vitItems.slice(0, -1).join(', ')} и ${vitItems[vitItems.length - 1]}`
-                        : vitItems[0];
+                        : vitItems[0] || 'фрукты';
                     const headlineParts: string[] = [];
-                    if (!blocked.has('honey')) headlineParts.push('мёд');
-                    if (!blocked.has('nuts') && !blocked.has('peanuts')) headlineParts.push('орехи');
+                    if (planEst.affordableVitaminIds.includes('vit_honey')) headlineParts.push('мёд');
+                    if (planEst.affordableVitaminIds.includes('vit_nuts')) headlineParts.push('орехи');
                     const titleSuffix =
-                      headlineParts.length > 0
+                      vitaminInfo.hasHoneyAndNuts && headlineParts.length > 0
                         ? `на ${headlineParts.join(', ')} и витамины`
                         : 'на витамины';
                     return (

@@ -79,6 +79,7 @@ interface MenuViewProps {
   repeatDays: RepeatDaysOption;
   lunchbox: boolean;
   includeVitamins: boolean;
+  includeSalads?: boolean;
   adults: number;
   childrenCount: number;
   portionSize: PortionSize;
@@ -109,6 +110,7 @@ export default function MenuView({
   repeatDays,
   lunchbox,
   includeVitamins,
+  includeSalads = false,
   adults,
   childrenCount,
   portionSize,
@@ -422,7 +424,8 @@ export default function MenuView({
             equipment,
             likedDishIds,
             dislikedDishIds,
-            6
+            6,
+            { includeSalads }
           );
           const isOpen = expandedSlot === slot;
           const cookKey = `${activeDay.id}:${slot}`;
@@ -462,6 +465,11 @@ export default function MenuView({
                       <span>
                         {slotIdx + 1}. {MEAL_SLOT_LABELS[slot]}
                       </span>
+                      {chosen.category === 'salad' && (
+                        <span className="inline-flex text-[11px] font-bold text-[#157A3B] bg-[#E6F5EB] px-2 py-0.5 rounded-md">
+                          Салат
+                        </span>
+                      )}
                       <span className="text-[#5F5C55] font-medium inline-flex items-center gap-1 tabular-nums">
                         <Clock className="w-3.5 h-3.5" />
                         {activeDay.isBatchRepeat
@@ -590,8 +598,13 @@ export default function MenuView({
                                 )}
                               </div>
                               <div className="space-y-1 flex-1">
-                                <div className="text-[14px] font-bold text-[#181816] leading-snug">
-                                  {opt.dish}
+                                <div className="text-[14px] font-bold text-[#181816] leading-snug flex items-center gap-1.5 flex-wrap">
+                                  <span>{opt.dish}</span>
+                                  {opt.category === 'salad' && (
+                                    <span className="inline-flex text-[10.5px] font-bold text-[#157A3B] bg-[#E6F5EB] px-1.5 py-0.5 rounded-md">
+                                      Салат
+                                    </span>
+                                  )}
                                 </div>
                                 <div className="text-[12px] text-[#5F5C55] leading-snug">
                                   {opt.time} · на {formatMouths(displayMouths)}

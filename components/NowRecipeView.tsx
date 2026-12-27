@@ -82,6 +82,7 @@ interface NowRecipeViewProps {
   likedDishIds?: string[];
   dislikedDishIds?: string[];
   lunchbox: boolean;
+  includeSalads?: boolean;
   cookedIds: string[];
   items: ShoppingItem[];
   onSelectDay: (id: string) => void;
@@ -111,6 +112,7 @@ export default function NowRecipeView({
   likedDishIds = [],
   dislikedDishIds = [],
   lunchbox,
+  includeSalads = false,
   cookedIds,
   items,
   onSelectDay,
@@ -162,7 +164,8 @@ export default function NowRecipeView({
     equipment,
     likedDishIds,
     dislikedDishIds,
-    6
+    6,
+    { includeSalads }
   );
 
   const dishKey = `${currentDay.id}:${currentSlot}:${currentDish.id}`;

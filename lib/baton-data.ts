@@ -20,6 +20,7 @@ export type WeekDayId = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
 export type RepeatDaysOption = 1 | 2 | 3;
 export type FreshnessStatus = 'cook' | 'fresh' | 'frozen';
 export type DietType = 'omnivore' | 'pescatarian' | 'vegetarian' | 'vegan';
+export type BudgetTierId = 'modest' | 'comfort' | 'farmer' | 'premium';
 export type StoreName =
   | 'Ашан'
   | 'Верный'
@@ -134,6 +135,7 @@ export interface BatonState {
   lunchbox: boolean;
   lunchboxCount: number;
   includeVitamins: boolean;
+  includeSalads: boolean;
   autoAdjustEconomy: boolean;
   dietType: DietType;
   hasRestrictions: boolean;
@@ -1312,7 +1314,7 @@ export const FAQ_ITEMS = [
   },
   {
     q: 'Нужно ли скачивать приложение из магазина?',
-    a: 'Нет. ДонБатон открывается прямо в браузере телефона и сохраняет список локально — удобно открывать даже в магазине со слабой связью.',
+    a: 'Нет. ДжонБатон открывается прямо в браузере телефона и сохраняет список локально — удобно открывать даже в магазине со слабой связью.',
   },
   {
     q: 'Зачем повторять блюда на 2–3 дня?',
@@ -2095,19 +2097,30 @@ export function getVitaminReserve(
   people: PeopleOption | number,
   store: StoreName,
   mealsPerDay: number = 3,
-  lunchboxCount: number = 0
-): { available: boolean; amount: number; coreCost: number } {
+  lunchboxCount: number = 0,
+  actualCoreCost?: number
+): { available: boolean; hasHoneyAndNuts: boolean; amount: number; coreCost: number } {
   const count = getPeopleCount(people);
   const mult = STORE_MULTIPLIERS[store] || 1;
   const mealMult = getMealsMultiplier(mealsPerDay);
   const lunchboxExtra = Math.max(0, lunchboxCount) * 180 * mult;
-  const coreCost = Math.round((count * 1650 * mult * mealMult + lunchboxExtra) / 50) * 50;
-  const rawLeft = Math.round((budget - coreCost) / 50) * 50;
+  const estimatedCore = Math.round((count * 1650 * mult * mealMult + lunchboxExtra) / 50) * 50;
+  const coreCost =
+    typeof actualCoreCost === 'number' && Number.isFinite(actualCoreCost)
+      ? Math.round(actualCoreCost)
+      : estimatedCore;
+  const rawLeft = Math.max(0, Math.floor((budget - coreCost) / 10) * 10);
   const perMouth = budget / count;
-  const minComfortPerMouth = 1800 * mealMult;
-  const available = perMouth >= minComfortPerMouth && rawLeft >= 450;
+  const minBasicVitaminsCost = Math.round(145 * mult);
+  const minHoneyNutsPackCost = Math.round(680 * mult);
+  const available =
+    typeof actualCoreCost === 'number'
+      ? budget >= coreCost && rawLeft >= minBasicVitaminsCost
+      : perMouth >= 1800 * mealMult && rawLeft >= 450;
+  const hasHoneyAndNuts = available && rawLeft >= minHoneyNutsPackCost;
   return {
     available,
+    hasHoneyAndNuts,
     amount: available ? rawLeft : 0,
     coreCost,
   };
@@ -2130,6 +2143,7 @@ export interface BudgetInsight {
   sampleBasket: BudgetSampleItem[];
   sampleNote?: string;
   nutrientsStatus: 'partial' | 'good' | 'full';
+  nutrientsShort: string;
   nutrientsTitle: string;
   nutrientsText: string;
 }
@@ -2143,24 +2157,29 @@ export function getBudgetInsight(
     actualMinTotal?: number;
     actualEstTotal?: number;
     displayMouths?: number;
+    hasVitaminsIncluded?: boolean;
+    hasOmega3?: boolean;
   }
 ): BudgetInsight {
   const count = getPeopleCount(people);
-  const displayCount = options?.displayMouths ?? count;
+  const displayCount = Math.max(0.5, options?.displayMouths ?? count);
   const mealMult = getMealsMultiplier(mealsPerDay);
   const mult = STORE_MULTIPLIERS[store] || 1;
-  const exactPerPerson = budget / count;
-  const perPerson = Math.round(exactPerPerson / 50) * 50;
-  const perDay = Math.max(10, Math.round(exactPerPerson / 7));
+  // Headline per-person / per-day matches real people count (not shrunk by 0.8 portion factor)
+  const displayPerPerson = budget / displayCount;
+  const perPerson = Math.round(displayPerPerson / 50) * 50;
+  const perDay = Math.max(10, Math.round(displayPerPerson / 7));
 
-  const scale = mealMult * Math.max(0.85, mult);
-  const survivalMax = 750 * scale;
-  const hungryMax = 1200 * scale;
-  const veryEconomMax = 1750 * scale;
-  const modestMax = 2500 * scale;
-  const comfortMax = 3600 * scale;
-  const comfortableMax = 5000 * scale;
-  const businessMax = 7500 * scale;
+  // Tier classification scales with real effective eaters, meals/day, and store multiplier
+  const costPerPerson = budget / count;
+  const tierMealMult = Math.max(0.58, mealMult);
+  const scale = tierMealMult * Math.max(0.88, mult);
+  const survivalMax = 1050 * scale;
+  const hungryMax = 1600 * scale;
+  const veryEconomMax = 2150 * scale;
+  const modestMax = 2850 * scale;
+  const comfortMax = 4000 * scale;
+  const farmerMax = 6500 * scale;
 
   const isOneMouth = Math.abs(displayCount - 1) < 0.05;
   const portionsFactor = count * mealMult;
@@ -2202,7 +2221,7 @@ export function getBudgetInsight(
     return lo === hi ? `${lo} шт` : `${lo}–${hi} шт`;
   };
 
-  if (exactPerPerson < survivalMax) {
+  if (costPerPerson < survivalMax) {
     const rows = [
       {
         name: `Батон и ржаной хлеб (${fmtBreadLoaves(2, 3)})`,
@@ -2254,13 +2273,15 @@ export function getBudgetInsight(
           ? `Итого базовых круп ~${formatRub(exactMinSum)}, а полная корзина рецептов в сети ${store} с учётом фасовок — минимум ~${formatRub(actualMinTotal)}.`
           : `Итого ~${formatRub(exactMinSum)}: каши, суп на картошке и капусте, макароны, хлеб и немного белка. Без сыра, фруктов и сладостей.`,
       nutrientsStatus: 'partial',
+      nutrientsShort:
+        'Нутриенты: не хватает даже на все базовые и витамины, но выжить можно (крупы, картофель, капуста)',
       nutrientsTitle: 'Нутриенты: не все (упор на выживание)',
       nutrientsText:
         'На таком минимуме не хватит на омега-3, фрукты и орехи. Чтобы добирать важное дёшево: капуста и морковь (витамины C и K), гречка и горох (железо и группа B), яйца (белок).',
     };
   }
 
-  if (exactPerPerson < hungryMax) {
+  if (costPerPerson < hungryMax) {
     const rows = [
       {
         name: `Батон и хлеб (${fmtBreadLoaves(2, 2)})`,
@@ -2320,6 +2341,9 @@ export function getBudgetInsight(
           ? `С учётом фасовок на меню в сети ${store} минимум выходит ~${formatRub(actualMinTotal)}.`
           : `Итого ~${formatRub(exactHungrySum)}: овсянка утром, щи в обед, гречка или макароны с курицей/печенью вечером.`,
       nutrientsStatus: 'partial',
+      nutrientsShort: canActuallyFit
+        ? 'Нутриенты: хватит на базовые белки и крупы; витаминов наберем примерно на 2–3 дня'
+        : 'Нутриенты: не хватает на базовую корзину — выжить можно только с домашними запасами круп и овощей',
       nutrientsTitle: 'Нутриенты: базовые закрываем, омега-3 и фрукты — позже',
       nutrientsText:
         'Стараемся закрыть главное даже на минимуме: белок и B12 (яйца, голень, печень), железо и магний (гречка, овсянка), витамины C и K (капуста, морковь, яблоки). Омега-3, ягоды и орехи на этот бюджет не поместятся.',
@@ -2343,13 +2367,15 @@ export function getBudgetInsight(
         { name: 'Выбрать дискаунтер (Ашан, Чижик, Монетка)', price: 'до −15%' },
       ],
       nutrientsStatus: 'partial',
+      nutrientsShort:
+        'Нутриенты: не хватает до полной корзины — оставьте яйца, гречку и капусту, чтобы продержаться',
       nutrientsTitle: 'Нутриенты: не всё помещается в эту сумму',
       nutrientsText:
         'Чтобы не терять белок, железо и витамин C, оставьте в основе яйца, гречку, капусту и морковь. Как только появится запас бюджета, добавим рыбу, фрукты, мёд и орехи.',
     };
   }
 
-  if (perPerson < veryEconomMax) {
+  if (costPerPerson < veryEconomMax) {
     const overStandard = typeof actualEstTotal === 'number' && budget < actualEstTotal;
     return {
       perPerson,
@@ -2372,13 +2398,16 @@ export function getBudgetInsight(
       ],
       sampleNote: 'Фрукты, сыр, красная рыба и сладости пока не поместятся — упор на сытность.',
       nutrientsStatus: 'good',
+      nutrientsShort: options?.hasVitaminsIncluded
+        ? 'Нутриенты: базовые закроем на всю неделю, плюс добавим витаминов примерно на 3–4 дня'
+        : 'Нутриенты: базовые есть на неделю, но фруктов и витаминов наберем примерно на 3–4 дня',
       nutrientsTitle: 'Нутриенты: почти все базовые (дёшево)',
       nutrientsText:
         'Мы подбираем так, чтобы даже недорого закрывать важное: белок и B12 (яйца, голень, печень), железо и магний (гречка, овсянка, фасоль/горох), витамины C и K (капуста, морковь, зелень).',
     };
   }
 
-  if (perPerson < modestMax) {
+  if (costPerPerson < modestMax) {
     return {
       perPerson,
       perDay,
@@ -2396,81 +2425,64 @@ export function getBudgetInsight(
         { name: 'Яйца, сметана, хлеб и базовые фрукты', price: 'завтраки и перекусы' },
       ],
       nutrientsStatus: 'good',
+      nutrientsShort: options?.hasVitaminsIncluded
+        ? 'Нутриенты: все базовые закрыты на всю неделю + добавили фрукты и цитрусы'
+        : 'Нутриенты: базовые белки, железо и витамин C закроем на всю неделю (пока без орехов и лосося)',
       nutrientsTitle: 'Нутриенты: все основные закрыты',
       nutrientsText:
         'Есть качественный белок (курица, минтай, яйца), клетчатка, железо, группа B и витамины C/K из овощей и зелени.',
     };
   }
 
-  if (perPerson < comfortMax) {
+  if (costPerPerson < comfortMax) {
     return {
       perPerson,
       perDay,
       tone: 'green',
-      tier: 'Баланс',
-      desc: `По ~${formatRub(perDay)} в день на человека — разнообразное меню, молочное, сыр и фрукты.`,
+      tier: 'Комфортный',
+      desc: `По ~${formatRub(perDay)} в день на человека — разнообразное мясо, молочное, сыр, фрукты и сезонные овощи.`,
       verdictTitle: 'Комфортный бюджет',
       verdictDesc:
-        'Можно спокойно питаться без чувства экономии и собирать контейнеры с собой.',
+        'Можно спокойно питаться без чувства экономии, брать молочное, сезонные овощи и собирать контейнеры с собой.',
       sampleTitle: 'Что можно позволить себе:',
       sampleBasket: [
-        { name: 'Мясо, индейка, курица и рыба', price: 'свободный выбор' },
-        { name: 'Свежие овощи, зелень и салаты', price: 'каждый день' },
-        { name: 'Молочное, яйца, сыр к завтраку', price: 'разнообразные утра' },
-        { name: 'Фрукты, ягоды и молочные перекусы', price: 'витамины на неделю' },
+        { name: 'Курица, индейка, фарш и белая рыба', price: 'свободный выбор' },
+        { name: 'Сезонные овощи, зелень и свежие огурцы', price: 'каждый день' },
+        { name: 'Молочное, яйца С1, сыр и творог', price: 'разнообразные утра' },
+        { name: 'Сезонные фрукты и перекусы', price: 'витамины на неделю' },
       ],
       nutrientsStatus: 'full',
-      nutrientsTitle: 'Нутриенты: все полезные нутриенты в норме',
+      nutrientsShort:
+        'Нутриенты: хватает на все необходимые нутриенты за неделю — белок, овощи, молочное и фрукты',
+      nutrientsTitle: 'Нутриенты: все базовые нутриенты в норме',
       nutrientsText:
         'Полноценный белок, кальций, железо, клетчатка, витамины C, K, группы B и полезные жиры.',
     };
   }
 
-  if (perPerson < comfortableMax) {
+  if (costPerPerson < farmerMax) {
     return {
       perPerson,
       perDay,
       tone: 'green',
-      tier: 'Комфортно с запасом',
-      desc: `По ~${formatRub(perDay)} в день на человека — хватит на вкусные ужины, красную рыбу с омега-3 и витамины.`,
-      verdictTitle: 'Отличный бюджет с запасом',
+      tier: 'Фермерский',
+      desc: `По ~${formatRub(perDay)} в день на человека — отборная птица, яйца С0, свежая сметана и творог, сезонные овощи с рынка и тёплый салат.`,
+      verdictTitle: 'Уровень Фермерский — свежие локальные продукты',
       verdictDesc:
-        'Хватит на всё меню, качественное мясо и красную рыбу, свежие салаты и полезные перекусы.',
+        'Бюджет позволяет выбирать охлаждённую птицу и индейку, крупные яйца С0, свежую сметану и творог, ароматную зелень и тёплые салаты без переплаты за экзотику.',
       sampleTitle: 'Что можно позволить себе:',
       sampleBasket: [
-        { name: 'Любое мясо, птица, красная и белая рыба', price: 'без ограничений' },
-        { name: 'Свежие овощи, зелень и сезонные салаты', price: 'к каждому приёму пищи' },
-        { name: 'Сыры, творог, йогурты и яйца', price: 'полноценные завтраки' },
-        { name: 'Ягоды, фрукты, мёд и орехи', price: 'полный набор витаминов' },
+        { name: 'Охлаждённая фермерская птица, индейка и печень', price: 'отборный белок' },
+        { name: 'Яйца С0, свежая сметана и рассыпчатый творог', price: 'натуральная молочка' },
+        { name: 'Сезонные рыночные овощи, томаты и зелень', price: 'к каждому обеду' },
+        { name: 'Тёплые салаты с печенью и домашние соусы', price: 'сытно и с пользой' },
       ],
       nutrientsStatus: 'full',
-      nutrientsTitle: 'Нутриенты: все полезные нутриенты + омега-3',
+      nutrientsShort:
+        'Нутриенты: 100% нормы за неделю — отборная птица, яйца С0, свежий творог и сезонные овощи',
+      nutrientsTitle: 'Нутриенты: полный баланс из свежих продуктов',
       nutrientsText:
-        'Красная рыба закрывает омега-3 и витамин D, мясо/яйца/творог — белок и B12, а овощи и зелень — клетчатку и витамины C/K.',
-    };
-  }
-
-  if (perPerson < businessMax) {
-    return {
-      perPerson,
-      perDay,
-      tone: 'green',
-      tier: 'Бизнес',
-      desc: `По ~${formatRub(perDay)} в день на человека — качественная красная рыба, индейка, свежие салаты, ягоды, мёд и орехи.`,
-      verdictTitle: 'Уровень Бизнес — максимум качества',
-      verdictDesc:
-        'Можно регулярно брать лосось/форель, охлаждённое мясо, качественную молочку, сезонные ягоды и орехи без компромиссов.',
-      sampleTitle: 'Что можно позволить себе:',
-      sampleBasket: [
-        { name: 'Красная рыба (лосось/форель) и морепродукты', price: 'омега-3 и белок' },
-        { name: 'Индейка, говядина и охлаждённая птица', price: 'высокий белок и железо' },
-        { name: 'Свежая зелень, салаты и творожные сыры', price: 'каждый день' },
-        { name: 'Свежие ягоды, цитрусы, мёд и орехи', price: 'природные витамины' },
-      ],
-      nutrientsStatus: 'full',
-      nutrientsTitle: 'Нутриенты: 100% ключевых нутриентов + омега-3',
-      nutrientsText:
-        'Полностью закрываются качественный белок, омега-3, витамин D, магний, витамин E, железо и антиоксиданты.',
+        'Высокий белок, железо и B12 (птица, печень, яйца С0), кальций (свежий творог и сметана), клетчатка и витамины C/K (сезонные овощи и зелень).',
     };
   }
 
@@ -2479,22 +2491,34 @@ export function getBudgetInsight(
     perDay,
     tone: 'green',
     tier: 'Премиум',
-    desc: `По ~${formatRub(perDay)} в день на человека — свобода выбора продуктов, деликатесы, красная рыба, ягоды, мёд и орехи.`,
+    desc: `По ~${formatRub(perDay)} в день на человека — свобода выбора, красная рыба, тунец, ягоды, цитрусы, мёд и орехи круглый год.`,
     verdictTitle: 'Уровень Премиум — полная свобода',
     verdictDesc:
-      'Бюджет позволяет выбирать лучшие фермерские и свежие продукты, красную рыбу, морепродукты, отборные орехи, ягоды и мёд каждый день.',
+      'Бюджет позволяет брать лосось и форель с омега-3, тунца и брынзу для салатов, свежие ягоды, цитрусы, натуральный мёд и отборные орехи.',
     sampleTitle: 'Что можно позволить себе:',
     sampleBasket: [
-      { name: 'Стейки красной рыбы и охлаждённая форель', price: 'премиум-белок и омега-3' },
-      { name: 'Фермерское мясо, птица и сыры', price: 'без ограничений' },
-      { name: 'Свежие салаты, авокадо и зелень круглый год', price: 'к каждому приёму' },
-      { name: 'Свежие ягоды, отборные орехи и натуральный мёд', price: 'полный запас пользы' },
+      { name: 'Красная рыба (лосось/форель) и тунец', price: 'омега-3 и белок' },
+      { name: 'Фермерское мясо, птица, брынза и сыры', price: 'без ограничений' },
+      { name: 'Свежие салаты со шпинатом, брынзой и зеленью', price: 'к каждому приёму' },
+      { name: 'Ягоды, цитрусы, отборные орехи и мёд', price: 'полный запас витаминов' },
     ],
     nutrientsStatus: 'full',
+    nutrientsShort: options?.hasOmega3
+      ? 'Нутриенты: полный максимум — красная рыба (омега-3), ягоды, орехи и мёд на все 7 дней'
+      : 'Нутриенты: полный максимум витаминов, белка, полезных жиров и антиоксидантов на все 7 дней',
     nutrientsTitle: 'Нутриенты: полный максимум без ограничений',
     nutrientsText:
       'Идеальное покрытие по белку, омега-3, витаминам D/C/E/K, группы B, магнию, калию, железу и антиоксидантам.',
   };
+}
+
+export function getBudgetTierFromInsight(tierTitle: string): { id: BudgetTierId; label: string } {
+  if (tierTitle === 'Премиум') return { id: 'premium', label: 'Премиум' };
+  if (tierTitle === 'Фермерский') return { id: 'farmer', label: 'Фермерский' };
+  if (tierTitle === 'Комфортный' || tierTitle === 'Баланс' || tierTitle === 'Комфортно с запасом') {
+    return { id: 'comfort', label: 'Комфортный' };
+  }
+  return { id: 'modest', label: 'Скромный' };
 }
 
 export interface BudgetScenario {
@@ -3178,6 +3202,7 @@ export function createInitialState(): BatonState {
     lunchbox: true,
     lunchboxCount: 2,
     includeVitamins: false,
+    includeSalads: false,
     autoAdjustEconomy: false,
     dietType: 'omnivore',
     hasRestrictions: false,

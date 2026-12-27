@@ -58,6 +58,7 @@ interface MealSwipeStepProps {
   cookDays: WeekDayId[];
   repeatDays: RepeatDaysOption;
   includeVitamins: boolean;
+  includeSalads?: boolean;
   dietType: DietType;
   hasRestrictions: boolean;
   excludedTags: string[];
@@ -230,6 +231,7 @@ export default function MealSwipeStep({
   cookDays,
   repeatDays,
   includeVitamins,
+  includeSalads = false,
   dietType,
   hasRestrictions,
   excludedTags,
@@ -265,7 +267,9 @@ export default function MealSwipeStep({
         store,
         count,
         customExclusions,
-        equipment
+        equipment,
+        undefined,
+        { includeSalads }
       ),
       lunch: getMatchingDishesForSlot(
         'lunch',
@@ -277,7 +281,9 @@ export default function MealSwipeStep({
         store,
         count,
         customExclusions,
-        equipment
+        equipment,
+        undefined,
+        { includeSalads }
       ),
       dinner: getMatchingDishesForSlot(
         'dinner',
@@ -289,7 +295,9 @@ export default function MealSwipeStep({
         store,
         count,
         customExclusions,
-        equipment
+        equipment,
+        undefined,
+        { includeSalads }
       ),
     };
   }, [
@@ -300,6 +308,7 @@ export default function MealSwipeStep({
     equipment,
     excludedTags,
     hasRestrictions,
+    includeSalads,
     mealSlots.length,
     store,
   ]);
@@ -367,6 +376,7 @@ export default function MealSwipeStep({
         customExclusions,
         equipment,
         includeVitamins,
+        includeSalads,
       },
       repeatDays
     );
@@ -458,6 +468,7 @@ export default function MealSwipeStep({
           customExclusions,
           equipment,
           includeVitamins,
+          includeSalads,
         },
         repeatDays
       ),
@@ -471,6 +482,7 @@ export default function MealSwipeStep({
       equipment,
       excludedTags,
       hasRestrictions,
+      includeSalads,
       includeVitamins,
       likedDishIds,
       mealSlots,
@@ -529,6 +541,7 @@ export default function MealSwipeStep({
         excludedTags,
         customExclusions,
         includeVitamins,
+        includeSalads,
         mealSlots,
         cookDays,
         repeatDays,

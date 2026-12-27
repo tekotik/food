@@ -81,7 +81,7 @@ export default function EarnedView({
             <h1 className="font-display text-[22px] sm:text-[28px] font-bold tracking-tight text-[#181816] leading-tight">
               {listGotExpensive
                 ? `Сейчас экономия 0 ₽: список подорожал. В копилке ${formatRub(earnedBalance)}`
-                : 'Заработано с ДонБатоном'}
+                : 'Заработано с ДжонБатоном'}
             </h1>
             <div className="text-[13px] text-[#5F5C55] tabular-nums">
               К обычной цене по городу:{' '}

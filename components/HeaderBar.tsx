@@ -95,12 +95,12 @@ export default function HeaderBar({
             type="button"
             onClick={() => onNavigate('start')}
             className="inline-flex items-center gap-1.5 sm:gap-2 text-[#181816] text-left whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95400] rounded-lg"
-            aria-label="На главную ДонБатон — Разумное меню"
+            aria-label="На главную ДжонБатон — Разумное меню"
           >
             <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-white ring-1 ring-[#E4DFD4] overflow-hidden flex items-center justify-center shrink-0">
               <Image
                 src="/assets/aistudio/baton_9c4b20d2.jpg"
-                alt="ДонБатон"
+                alt="ДжонБатон"
                 width={36}
                 height={36}
                 referrerPolicy="no-referrer"
@@ -109,7 +109,7 @@ export default function HeaderBar({
             </span>
             <span className="flex flex-col leading-none">
               <span className="font-display text-[15.5px] sm:text-[18px] font-bold tracking-tight leading-none">
-                ДонБатон
+                ДжонБатон
               </span>
               <span className="text-[9.5px] sm:text-[10.5px] font-medium text-[#5F5C55] tracking-tight leading-tight mt-0.5">
                 Разумное меню

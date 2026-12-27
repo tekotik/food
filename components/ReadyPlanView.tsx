@@ -27,6 +27,7 @@ interface ReadyPlanViewProps {
   items: ShoppingItem[];
   savingsNow: number;
   savingsReason: string | null;
+  budgetTierLabel?: string;
   onCopyList: () => void;
   onNavigate: (view: AppView) => void;
 }
@@ -41,6 +42,7 @@ export default function ReadyPlanView({
   items,
   savingsNow,
   savingsReason,
+  budgetTierLabel,
   onCopyList,
   onNavigate,
 }: ReadyPlanViewProps) {
@@ -89,8 +91,13 @@ export default function ReadyPlanView({
 
         {/* Hero price & budget verdict */}
         <div className="rounded-2xl bg-[#181816] text-white px-4 py-3.5 space-y-1">
-          <div className="text-[12px] font-medium text-white/75">
-            К покупке сейчас
+          <div className="flex items-center justify-between gap-2 text-[12px] font-medium text-white/75">
+            <span>К покупке сейчас</span>
+            {budgetTierLabel && (
+              <span className="text-[#FFD4B3] font-semibold">
+                Уровень: {budgetTierLabel}
+              </span>
+            )}
           </div>
           <div className="font-display text-[30px] sm:text-[36px] font-extrabold leading-none tracking-tight tabular-nums">
             ~{formatRub(basketTotal)}
@@ -111,6 +118,11 @@ export default function ReadyPlanView({
           <div className="flex items-center gap-2 min-w-0">
             <StoreBadge store={store} size="sm" />
             <span className="leading-snug min-w-0">
+              {budgetTierLabel ? (
+                <>
+                  <strong className="text-[#181816]">{budgetTierLabel}</strong> ·{' '}
+                </>
+              ) : null}
               <strong className="text-[#181816]">{store}</strong> · {STORE_NOTES[store]}
             </span>
           </div>
