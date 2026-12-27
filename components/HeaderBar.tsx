@@ -9,7 +9,7 @@ interface HeaderBarProps {
 }
 
 const NAV_ITEMS: { id: AppView; label: string }[] = [
-  { id: 'setup', label: 'Подбор' },
+  { id: 'setup', label: 'Настройки' },
   { id: 'list', label: 'Список' },
   { id: 'menu', label: 'Меню' },
   { id: 'now', label: 'Рецепт' },
@@ -92,7 +92,7 @@ export default function HeaderBar({ view, onNavigate }: HeaderBarProps) {
               onClick={() => onNavigate('setup')}
               className="min-h-[40px] px-4 rounded-xl bg-white hover:bg-[#EFECE5] border border-[#E4DFD4] text-[#181816] text-[13px] font-semibold whitespace-nowrap shrink-0 transition active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95400]"
             >
-              Параметры
+              Настройки
             </button>
           )}
         </div>

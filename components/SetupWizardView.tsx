@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertCircle,
@@ -14,59 +14,96 @@ import {
   Pencil,
   Plus,
   Users,
+  X,
 } from 'lucide-react';
 import StoreBadge from '@/components/StoreBadge';
-import MealSwipeStep from '@/components/MealSwipeStep';
+import MealSwipeStep, { type SwipeHistoryEntry } from '@/components/MealSwipeStep';
 import {
   ALLERGY_OPTIONS,
+  COOK_SCHEDULE_PRESETS,
   DIET_OPTIONS,
   DISLIKE_OPTIONS,
+  EQUIPMENT_OPTIONS,
+  PORTION_SIZE_OPTIONS,
   STORE_LIST,
-  STORE_MULTIPLIERS,
-  VITAMIN_ITEMS,
+  WEEK_DAY_META,
+  findMatchingCookPreset,
   formatLunchboxes,
   formatMealSlots,
   formatMealsCount,
   formatMouths,
+  formatMouthsBreakdown,
   formatRub,
   getBudgetBounds,
   getBudgetInsight,
-  getPeopleCount,
-  getPrepLabel,
+  getCookScheduleLabel,
+  getEffectiveEatersFactor,
   getVitaminReserve,
+  getWeekFreshnessSchedule,
   type DietType,
+  type EquipmentId,
   type MealSlot,
   type PeopleOption,
-  type PrepDaysOption,
+  type PortionSize,
+  type RepeatDaysOption,
   type StoreName,
+  type WeekDayId,
 } from '@/lib/baton-data';
+import { generateBudgetPlanAndList } from '@/lib/russian-dishes';
 
 interface SetupWizardViewProps {
+  step: 1 | 2 | 3 | 4 | 5;
+  maxReachedStep: 1 | 2 | 3 | 4 | 5;
+  onStepChange: (step: 1 | 2 | 3 | 4 | 5) => void;
   people: PeopleOption;
+  adults: number;
+  childrenCount: number;
+  portionSize: PortionSize;
+  equipment: EquipmentId[];
   mealSlots: MealSlot[];
-  prepDays: PrepDaysOption;
+  cookDays: WeekDayId[];
+  repeatDays: RepeatDaysOption;
   lunchbox: boolean;
   lunchboxCount: number;
   store: StoreName;
   budget: number;
   includeVitamins: boolean;
+  autoAdjustEconomy: boolean;
   dietType: DietType;
   hasRestrictions: boolean;
   excludedTags: string[];
+  customExclusions: string[];
   likedDishIds: string[];
   dislikedDishIds: string[];
-  onPeopleChange: (p: PeopleOption) => void;
+  swipeCardIdx: number;
+  swipeHistory: SwipeHistoryEntry[];
+  swipeCompleted: boolean;
+  onSwipeStateChange: (next: {
+    cardIdx: number;
+    history: SwipeHistoryEntry[];
+    showSummary: boolean;
+  }) => void;
+  onValidationError: (msg: string) => void;
+  onAdultsChange: (adults: number) => void;
+  onChildrenChange: (childrenCount: number) => void;
+  onPortionSizeChange: (size: PortionSize) => void;
+  onToggleEquipment: (eq: EquipmentId) => void;
   onToggleMealSlot: (slot: MealSlot) => void;
-  onPrepDaysChange: (d: PrepDaysOption) => void;
+  onToggleCookDay: (dayId: WeekDayId) => void;
+  onRepeatDaysChange: (r: RepeatDaysOption) => void;
+  onApplyCookPreset: (cookDays: WeekDayId[], repeatDays: RepeatDaysOption) => void;
   onLunchboxToggle: () => void;
   onLunchboxCountChange: (count: number) => void;
   onStoreChange: (s: StoreName) => void;
   onBudgetChange: (b: number) => void;
+  onEnableAutoAdjustImmediately: () => void;
   onVitaminsToggle: () => void;
   onDietTypeChange: (diet: DietType) => void;
   onHasRestrictionsToggle: () => void;
   onToggleExcludedTag: (tagId: string) => void;
   onClearExcludedTags: () => void;
+  onAddCustomExclusion: (term: string) => void;
+  onRemoveCustomExclusion: (term: string) => void;
   onSwipePrefsChange: (
     likedIds: string[],
     dislikedIds: string[],
@@ -76,21 +113,26 @@ interface SetupWizardViewProps {
   onFinishSetup: (targetView?: 'list' | 'menu') => void;
 }
 
-const BUDGET_PRESETS_BY_PEOPLE: Record<PeopleOption, number[]> = {
-  '1': [1500, 2500, 4500],
-  '2': [3000, 5500, 8500],
-  '3': [4500, 7500, 11000],
-  '4': [6000, 9500, 14000],
-  '5': [7500, 11500, 16500],
-};
-
-const MOUTH_OPTIONS: { value: PeopleOption; label: string }[] = [
-  { value: '1', label: '1 рот' },
-  { value: '2', label: '2 рта' },
-  { value: '3', label: '3 рта' },
-  { value: '4', label: '4 рта' },
-  { value: '5', label: '5 ртов' },
+const ADULT_OPTIONS = [1, 2, 3, 4, 5, 6];
+const CHILD_COUNT_OPTIONS = [1, 2, 3, 4, 5];
+const REPEAT_DAY_OPTIONS: { value: RepeatDaysOption; label: string }[] = [
+  { value: 1, label: '1 день' },
+  { value: 2, label: '2 дня' },
+  { value: 3, label: '3 дня' },
 ];
+
+function getBudgetPresetsForMouths(effectiveMouths: number): number[] {
+  const key = Math.min(6, Math.max(1, Math.round(effectiveMouths)));
+  const map: Record<number, number[]> = {
+    1: [1500, 2500, 4500],
+    2: [3000, 5500, 8500],
+    3: [4500, 7500, 11000],
+    4: [6000, 9500, 14000],
+    5: [7500, 11500, 16500],
+    6: [9000, 13500, 19500],
+  };
+  return map[key] || map[2];
+}
 
 const MEAL_SLOT_OPTIONS: { value: MealSlot; title: string; subtitle: string }[] = [
   { value: 'breakfast', title: 'Завтрак', subtitle: 'каши, яйца, бутерброды' },
@@ -98,85 +140,175 @@ const MEAL_SLOT_OPTIONS: { value: MealSlot; title: string; subtitle: string }[] 
   { value: 'dinner', title: 'Ужин', subtitle: 'сытное домашнее блюдо' },
 ];
 
-const PREP_SCHEDULE_OPTIONS: { value: PrepDaysOption; title: string; hint: string }[] = [
-  { value: '1', title: 'На день', hint: 'свежее' },
-  { value: '2', title: 'На 2 дня', hint: 'впрок' },
-  { value: '3', title: 'На 3 дня', hint: 'экономно' },
-];
-
 const STEP_META: { id: 1 | 2 | 3 | 4 | 5; short: string; label: string; heading: string }[] = [
-  { id: 1, short: '1', label: '1. База', heading: 'Рты и магазин' },
-  { id: 2, short: '2', label: '2. График', heading: 'График' },
+  { id: 1, short: '1', label: '1. Рты', heading: 'Рты и магазин' },
+  { id: 2, short: '2', label: '2. График', heading: 'График и техника' },
   { id: 3, short: '3', label: '3. Бюджет', heading: 'Бюджет' },
   { id: 4, short: '4', label: '4. Диета', heading: 'Питание' },
   { id: 5, short: '5', label: '5. Блюда', heading: 'Выбор блюд' },
 ];
 
 export default function SetupWizardView({
-  people,
+  step,
+  maxReachedStep,
+  onStepChange,
+  adults,
+  childrenCount,
+  portionSize,
+  equipment,
   mealSlots,
-  prepDays,
+  cookDays,
+  repeatDays,
   lunchbox,
   lunchboxCount,
   store,
   budget,
   includeVitamins,
+  autoAdjustEconomy,
   dietType,
   hasRestrictions,
   excludedTags,
+  customExclusions,
   likedDishIds,
   dislikedDishIds,
-  onPeopleChange,
+  swipeCardIdx,
+  swipeHistory,
+  swipeCompleted,
+  onSwipeStateChange,
+  onValidationError,
+  onAdultsChange,
+  onChildrenChange,
+  onPortionSizeChange,
+  onToggleEquipment,
   onToggleMealSlot,
-  onPrepDaysChange,
+  onToggleCookDay,
+  onRepeatDaysChange,
+  onApplyCookPreset,
   onLunchboxToggle,
   onLunchboxCountChange,
   onStoreChange,
   onBudgetChange,
+  onEnableAutoAdjustImmediately,
   onVitaminsToggle,
   onDietTypeChange,
   onHasRestrictionsToggle,
   onToggleExcludedTag,
   onClearExcludedTags,
+  onAddCustomExclusion,
+  onRemoveCustomExclusion,
   onSwipePrefsChange,
   onOpenCustomBudget,
   onFinishSetup,
 }: SetupWizardViewProps) {
-  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+  const [customInput, setCustomInput] = useState('');
+  const autoAdvanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mealSlotsCountRef = useRef(mealSlots.length);
+  const hasRestrictionsRef = useRef(hasRestrictions);
 
-  const goToStep = (next: 1 | 2 | 3 | 4 | 5) => {
-    setStep(next);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  useEffect(() => {
+    mealSlotsCountRef.current = mealSlots.length;
+    hasRestrictionsRef.current = hasRestrictions;
+  }, [mealSlots.length, hasRestrictions]);
 
-  const bounds = getBudgetBounds(people);
+  const clearAutoAdvance = useCallback(() => {
+    if (autoAdvanceTimerRef.current) {
+      clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    clearAutoAdvance();
+  }, [step, clearAutoAdvance]);
+
+  useEffect(() => {
+    return () => clearAutoAdvance();
+  }, [clearAutoAdvance]);
+
+  const goToStep = useCallback(
+    (next: 1 | 2 | 3 | 4 | 5) => {
+      clearAutoAdvance();
+      if (step === 2 && next > 2 && mealSlotsCountRef.current === 0) {
+        onValidationError('Оставьте хотя бы один приём пищи в день');
+        return;
+      }
+      onStepChange(next);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [clearAutoAdvance, onStepChange, onValidationError, step]
+  );
+
+  const scheduleAutoAdvance = useCallback(
+    (targetStep: 2 | 3 | 5) => {
+      clearAutoAdvance();
+      autoAdvanceTimerRef.current = setTimeout(() => {
+        autoAdvanceTimerRef.current = null;
+        if (targetStep === 3 && mealSlotsCountRef.current === 0) return;
+        if (targetStep === 5 && hasRestrictionsRef.current) return;
+        onStepChange(targetStep);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }, 400);
+    },
+    [clearAutoAdvance, onStepChange]
+  );
+
+  const displayMouths = adults + childrenCount * 0.5;
+  const effectiveEaters = getEffectiveEatersFactor(adults, childrenCount, portionSize);
+  const mouthsLabel = formatMouthsBreakdown(adults, childrenCount);
+
+  const bounds = getBudgetBounds(effectiveEaters);
   const clamped = Math.min(bounds.max, Math.max(bounds.min, budget));
   const pct = ((clamped - bounds.min) / (bounds.max - bounds.min)) * 100;
   const activeMealsCount = Math.max(1, mealSlots.length);
-  const insight = getBudgetInsight(budget, people, store, activeMealsCount);
+
   const vitaminInfo = getVitaminReserve(
     budget,
-    people,
+    effectiveEaters,
     store,
     activeMealsCount,
     lunchbox ? lunchboxCount : 0
   );
-  const vitaminsSumBase = VITAMIN_ITEMS.reduce((sum, v) => sum + v.price, 0);
-  const storeMult = STORE_MULTIPLIERS[store] || 1;
-  const estTotal =
-    vitaminInfo.coreCost +
-    (includeVitamins && vitaminInfo.available ? Math.round(vitaminsSumBase * storeMult) : 0);
+
+  const planEst = generateBudgetPlanAndList({
+    budget,
+    people: effectiveEaters,
+    store,
+    dietType,
+    hasRestrictions,
+    excludedTags,
+    customExclusions,
+    equipment,
+    includeVitamins: includeVitamins && vitaminInfo.available,
+    mealSlots,
+    cookDays,
+    repeatDays,
+    likedDishIds,
+    dislikedDishIds,
+    autoAdjustEconomy,
+  });
+
+  const freshnessSchedule = getWeekFreshnessSchedule(cookDays, repeatDays);
+  const activePreset = findMatchingCookPreset(cookDays, repeatDays);
+  const hasChildren = childrenCount > 0;
+
+  const estTotal = planEst.actualTotal;
   const low = Math.round((estTotal * 0.9) / 10) * 10;
   const high = Math.round((estTotal * 1.1) / 10) * 10;
-  const peopleCount = getPeopleCount(people);
-  const presets = BUDGET_PRESETS_BY_PEOPLE[people];
 
-  const handlePeopleClick = (next: PeopleOption) => {
-    onPeopleChange(next);
-    const nextBounds = getBudgetBounds(next);
-    if (budget < nextBounds.min || budget > nextBounds.max) {
-      onBudgetChange(BUDGET_PRESETS_BY_PEOPLE[next][1]);
-    }
+  const insight = getBudgetInsight(budget, effectiveEaters, store, activeMealsCount, {
+    actualMinTotal: planEst.minTotal,
+    actualEstTotal: planEst.standardTotal,
+    displayMouths,
+  });
+
+  const presets = getBudgetPresetsForMouths(effectiveEaters);
+
+  const handleSubmitCustomExclusion = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = customInput.trim();
+    if (cleaned.length < 2) return;
+    onAddCustomExclusion(cleaned);
+    setCustomInput('');
   };
 
   const progressWidth = `${step * 20}%`;
@@ -187,26 +319,31 @@ export default function SetupWizardView({
       aria-label="Пошаговый подбор меню"
       className="min-h-[calc(100dvh-56px)] flex flex-col max-w-2xl mx-auto px-4 sm:px-6 pt-2.5 sm:pt-4 pb-28 sm:pb-12"
     >
-      {/* Ultra-compact step & progress micro-bar */}
+      {/* Ultra-compact step & progress micro-bar without invalid ARIA tablist */}
       <div className="mb-2.5 space-y-1">
         <div className="flex items-center justify-between gap-2">
           <div className="text-[11px] font-semibold text-[#5F5C55] tabular-nums truncate">
             {step}/5 · <span className="text-[#181816]">{currentStepMeta.heading}</span>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0" role="tablist" aria-label="Шаги">
+          <nav className="flex items-center gap-1 shrink-0" aria-label="Шаги настройки">
             {STEP_META.map((item) => {
               const active = step === item.id;
+              const reachable = item.id <= maxReachedStep;
               return (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => goToStep(item.id)}
+                  disabled={!reachable}
+                  aria-current={active ? 'step' : undefined}
+                  onClick={() => reachable && goToStep(item.id)}
                   title={item.heading}
-                  className={`h-5 px-1.5 sm:px-2 rounded-md text-[10px] sm:text-[11px] font-semibold tabular-nums transition cursor-pointer whitespace-nowrap ${
+                  className={`h-5 px-1.5 sm:px-2 rounded-md text-[10px] sm:text-[11px] font-semibold tabular-nums transition whitespace-nowrap ${
                     active
-                      ? 'bg-[#181816] text-white'
-                      : 'bg-[#EAE5DA] text-[#5F5C55] hover:text-[#181816]'
+                      ? 'bg-[#181816] text-white cursor-default'
+                      : reachable
+                        ? 'bg-[#EAE5DA] text-[#5F5C55] hover:text-[#181816] cursor-pointer'
+                        : 'bg-[#F0ECE3] text-[#ABA496] cursor-not-allowed'
                   }`}
                 >
                   <span className="sm:hidden">{item.short}</span>
@@ -214,7 +351,7 @@ export default function SetupWizardView({
                 </button>
               );
             })}
-          </div>
+          </nav>
         </div>
 
         <div className="w-full h-[2px] rounded-full bg-[#E4DFD4] overflow-hidden">
@@ -237,63 +374,179 @@ export default function SetupWizardView({
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: 10 }}
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className="flex-1 flex flex-col gap-6"
+              className="flex-1 flex flex-col gap-4"
             >
-              {/* Bold mouth selector */}
-              <div className="space-y-3.5">
+              {/* Compact mouths selector: adults + children (0.5 mouth) + portion size */}
+              <div className="space-y-3">
                 <div className="flex items-baseline justify-between gap-2">
-                  <h1 className="font-display text-[23px] sm:text-[26px] font-bold tracking-tight text-[#181816] leading-tight">
-                    Укажите число ртов
+                  <h1 className="font-display text-[17px] sm:text-[19px] font-bold tracking-tight text-[#181816] leading-tight">
+                    Выберите число ртов
                   </h1>
-                  <span className="text-[13px] font-semibold text-[#D95400] whitespace-nowrap shrink-0">
-                    {formatMouths(peopleCount)}
+                  <span className="text-[12px] font-semibold text-[#B64600] whitespace-nowrap shrink-0 tabular-nums">
+                    {mouthsLabel}
                   </span>
                 </div>
 
-                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
-                  {MOUTH_OPTIONS.map((opt) => {
-                    const active = people === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => handlePeopleClick(opt.value)}
-                        className={`min-h-[56px] px-2 rounded-2xl border-2 text-[16px] font-bold whitespace-nowrap transition active:scale-[0.98] cursor-pointer ${
-                          active
-                            ? 'border-[#D95400] bg-[#FFF0E5] text-[#B64600]'
-                            : 'border-[#E4DFD4] bg-white text-[#181816] hover:border-[#CFC8B8]'
-                        }`}
+                {/* Adults 1..6 */}
+                <div className="space-y-1">
+                  <div className="text-[11px] font-semibold text-[#5F5C55]">Взрослые</div>
+                  <div className="grid grid-cols-6 gap-1.5">
+                    {ADULT_OPTIONS.map((num) => {
+                      const active = adults === num;
+                      return (
+                        <button
+                          key={num}
+                          type="button"
+                          aria-label={`Взрослых: ${num}`}
+                          aria-pressed={active}
+                          onClick={() => onAdultsChange(num)}
+                          className={`h-8 sm:h-9 px-1 rounded-xl border text-[13px] font-bold whitespace-nowrap transition active:scale-[0.97] cursor-pointer ${
+                            active
+                              ? 'border-[#D95400] bg-[#FFF0E5] text-[#B64600]'
+                              : 'border-[#E4DFD4] bg-white text-[#181816] hover:border-[#CFC8B8]'
+                          }`}
+                        >
+                          {num}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Children compact toggle (off by default); expands 1..5 selector when enabled */}
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={hasChildren}
+                    onClick={() => onChildrenChange(hasChildren ? 0 : 1)}
+                    className={`w-full min-h-[42px] px-3 py-2 rounded-xl border flex items-center justify-between gap-3 text-left transition cursor-pointer ${
+                      hasChildren
+                        ? 'border-[#D95400] bg-[#FFF7F1]'
+                        : 'border-[#E4DFD4] bg-[#F6F4EF] hover:border-[#CFC8B8]'
+                    }`}
+                  >
+                    <div className="flex items-baseline gap-2 min-w-0">
+                      <span className="text-[12px] font-bold text-[#181816]">Дети</span>
+                      <span className="text-[11px] text-[#5F5C55] truncate tabular-nums">
+                        {hasChildren
+                          ? `учитываем: ${childrenCount} (по 0,5 рта)`
+                          : 'нет · выключено'}
+                      </span>
+                    </div>
+                    <span
+                      className={`w-10 h-6 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                        hasChildren
+                          ? 'bg-[#D95400] justify-end'
+                          : 'bg-[#C9C3B8] justify-start'
+                      }`}
+                    >
+                      <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
+                    </span>
+                  </button>
+
+                  <AnimatePresence initial={false}>
+                    {hasChildren && (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: 'auto' }}
+                        exit={{ opacity: 0, height: 0 }}
+                        transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                        className="overflow-hidden"
                       >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
+                        <div className="space-y-1 pt-0.5">
+                          <div className="flex items-baseline justify-between text-[11px] font-semibold text-[#5F5C55]">
+                            <span>Сколько детей</span>
+                            <span>по 0,5 рта на ребёнка</span>
+                          </div>
+                          <div className="grid grid-cols-5 gap-1.5">
+                            {CHILD_COUNT_OPTIONS.map((num) => {
+                              const active = childrenCount === num;
+                              return (
+                                <button
+                                  key={num}
+                                  type="button"
+                                  aria-label={`Детей: ${num}`}
+                                  aria-pressed={active}
+                                  onClick={() => onChildrenChange(num)}
+                                  className={`h-8 sm:h-9 px-1 rounded-xl border text-[13px] font-bold whitespace-nowrap transition active:scale-[0.97] cursor-pointer ${
+                                    active
+                                      ? 'border-[#D95400] bg-[#FFF0E5] text-[#B64600]'
+                                      : 'border-[#E4DFD4] bg-white text-[#181816] hover:border-[#CFC8B8]'
+                                  }`}
+                                >
+                                  {num}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+
+                {/* Portion size */}
+                <div className="space-y-1">
+                  <div className="text-[11px] font-semibold text-[#5F5C55]">
+                    Размер порций
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {PORTION_SIZE_OPTIONS.map((opt) => {
+                      const active = portionSize === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => onPortionSizeChange(opt.id)}
+                          className={`h-8 sm:h-9 px-2 rounded-xl border text-[12px] font-semibold whitespace-nowrap transition active:scale-[0.97] cursor-pointer flex items-center justify-center gap-1 ${
+                            active
+                              ? 'border-[#D95400] bg-[#FFF0E5] text-[#B64600]'
+                              : 'border-[#E4DFD4] bg-white text-[#181816] hover:border-[#CFC8B8]'
+                          }`}
+                        >
+                          <span>{opt.label}</span>
+                          <span className="text-[11px] opacity-75">{opt.hint}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 
               <hr className="border-[#E4DFD4]" />
 
-              {/* Store selection */}
-              <div className="space-y-3.5">
+              {/* Store selection with proper radiogroup semantics */}
+              <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-display text-[22px] sm:text-[26px] font-bold tracking-tight text-[#181816] leading-tight">
+                  <h2 className="font-display text-[20px] sm:text-[24px] font-bold tracking-tight text-[#181816] leading-tight">
                     Выберите ваш магазин
                   </h2>
-                  <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#D95400] whitespace-nowrap shrink-0">
+                  <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#B64600] whitespace-nowrap shrink-0">
                     <StoreBadge store={store} size="sm" />
                     <span className="hidden sm:inline">{store}</span>
                   </span>
                 </div>
 
-                <div className="flex flex-wrap gap-2">
+                <div
+                  role="radiogroup"
+                  aria-label="Выбор магазина"
+                  className="flex flex-wrap gap-2"
+                >
                   {STORE_LIST.map((st) => {
                     const active = store === st;
                     return (
                       <button
                         key={st}
                         type="button"
-                        onClick={() => onStoreChange(st)}
-                        className={`min-h-[48px] pl-2.5 pr-3.5 rounded-2xl border-2 text-[14px] sm:text-[15px] font-semibold whitespace-nowrap inline-flex items-center gap-2 transition active:scale-[0.98] cursor-pointer ${
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => {
+                          onStoreChange(st);
+                          scheduleAutoAdvance(2);
+                        }}
+                        className={`min-h-[46px] pl-2.5 pr-3.5 rounded-2xl border-2 text-[14px] sm:text-[15px] font-semibold whitespace-nowrap inline-flex items-center gap-2 transition active:scale-[0.98] cursor-pointer ${
                           active
                             ? 'border-[#D95400] bg-[#FFF0E5] text-[#B64600]'
                             : 'border-[#E4DFD4] bg-white text-[#181816] hover:border-[#CFC8B8]'
@@ -325,14 +578,14 @@ export default function SetupWizardView({
                   <span className="truncate">{store}</span>
                   <span aria-hidden="true" className="text-[#B8B2A5]">·</span>
                   <span className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 font-semibold">
-                    <Users className="w-3.5 h-3.5 text-[#D95400]" />
-                    {formatMouths(peopleCount)}
+                    <Users className="w-3.5 h-3.5 text-[#B64600]" />
+                    {formatMouths(displayMouths)}
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => goToStep(1)}
-                  className="text-[12px] font-semibold text-[#D95400] hover:text-[#B64600] whitespace-nowrap shrink-0 cursor-pointer"
+                  className="text-[12px] font-semibold text-[#B64600] hover:text-[#8A3500] whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Изменить
                 </button>
@@ -344,8 +597,12 @@ export default function SetupWizardView({
                   <h1 className="font-display text-[22px] sm:text-[25px] font-bold text-[#181816] leading-tight">
                     Сколько раз в день кушаете
                   </h1>
-                  <span className="text-[13px] font-semibold text-[#D95400] whitespace-nowrap shrink-0">
-                    {formatMealsCount(activeMealsCount)}
+                  <span
+                    className={`text-[13px] font-semibold whitespace-nowrap shrink-0 ${
+                      mealSlots.length === 0 ? 'text-[#B42318]' : 'text-[#B64600]'
+                    }`}
+                  >
+                    {formatMealsCount(mealSlots.length)}
                   </span>
                 </div>
 
@@ -356,7 +613,12 @@ export default function SetupWizardView({
                       <button
                         key={opt.value}
                         type="button"
-                        onClick={() => onToggleMealSlot(opt.value)}
+                        onClick={() => {
+                          if (mealSlots.length <= 1 && active) {
+                            clearAutoAdvance();
+                          }
+                          onToggleMealSlot(opt.value);
+                        }}
                         aria-pressed={active}
                         className={`min-h-[70px] px-4 py-3 rounded-2xl border-2 text-left flex sm:flex-col items-center sm:items-start justify-between gap-1.5 transition active:scale-[0.98] cursor-pointer ${
                           active
@@ -389,37 +651,198 @@ export default function SetupWizardView({
                     );
                   })}
                 </div>
+
+                {mealSlots.length === 0 && (
+                  <div
+                    role="alert"
+                    className="rounded-xl bg-[#FDF0EE] border border-[#F0BFB8] px-3.5 py-2.5 flex items-center gap-2 text-[13px] font-semibold text-[#B42318]"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>Оставьте хотя бы один приём пищи в день</span>
+                  </div>
+                )}
               </div>
 
-              {/* Cooking schedule */}
-              <div className="space-y-2.5">
-                <div className="text-[15px] font-semibold text-[#181816]">
-                  График готовки
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {PREP_SCHEDULE_OPTIONS.map((opt) => {
-                    const active = prepDays === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => onPrepDaysChange(opt.value)}
-                        className={`min-h-[62px] px-2 py-2.5 rounded-2xl border-2 text-center transition active:scale-[0.98] cursor-pointer ${
-                          active
-                            ? 'border-[#D95400] bg-[#FFF0E5]'
-                            : 'border-[#E4DFD4] bg-white hover:border-[#CFC8B8]'
-                        }`}
-                      >
-                        <div
-                          className={`text-[14px] sm:text-[15px] font-bold leading-snug ${
-                            active ? 'text-[#B64600]' : 'text-[#181816]'
+              {/* Repeats (1/2/3) + Cook days (Mon-Sun) + Quick presets + Freshness preview */}
+              <div className="space-y-4">
+                {/* Repeat frequency */}
+                <div className="space-y-2">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div className="text-[15px] font-semibold text-[#181816]">
+                      Повторы блюд
+                    </div>
+                    <div className="text-[12px] text-[#5F5C55]">
+                      сколько дней подряд едим одно блюдо
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {REPEAT_DAY_OPTIONS.map((opt) => {
+                      const active = repeatDays === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => onRepeatDaysChange(opt.value)}
+                          className={`min-h-[44px] px-2 rounded-xl border-2 text-[14px] font-bold whitespace-nowrap transition active:scale-[0.98] cursor-pointer ${
+                            active
+                              ? 'border-[#D95400] bg-[#FFF0E5] text-[#B64600]'
+                              : 'border-[#E4DFD4] bg-white text-[#181816] hover:border-[#CFC8B8]'
                           }`}
                         >
-                          {opt.title}
-                        </div>
-                        <div className="text-[12px] text-[#5F5C55] mt-0.5">
-                          {opt.hint}
-                        </div>
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Cooking days & quick presets */}
+                <div className="space-y-2.5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div className="text-[15px] font-semibold text-[#181816]">
+                      В какие дни готовите
+                    </div>
+                    <div className="text-[12px] text-[#5F5C55] tabular-nums">
+                      готовим впрок: {cookDays.length} дн.
+                    </div>
+                  </div>
+
+                  {/* Quick presets */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    {COOK_SCHEDULE_PRESETS.map((preset) => {
+                      const active = activePreset?.id === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => {
+                            if (mealSlots.length === 0) {
+                              clearAutoAdvance();
+                              onValidationError('Оставьте хотя бы один приём пищи в день');
+                              return;
+                            }
+                            onApplyCookPreset(preset.cookDays, preset.repeatDays);
+                            scheduleAutoAdvance(3);
+                          }}
+                          className={`min-h-[48px] px-2.5 py-2 rounded-xl border text-left transition active:scale-[0.98] cursor-pointer ${
+                            active
+                              ? 'border-[#D95400] bg-[#FFF0E5]'
+                              : 'border-[#E4DFD4] bg-[#FAF8F4] hover:border-[#CFC8B8]'
+                          }`}
+                        >
+                          <div
+                            className={`text-[12px] font-bold leading-tight whitespace-nowrap truncate ${
+                              active ? 'text-[#B64600]' : 'text-[#181816]'
+                            }`}
+                          >
+                            {preset.title}
+                          </div>
+                          <div className="text-[11px] text-[#5F5C55] leading-tight mt-0.5 truncate">
+                            {preset.hint}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Weekday multi-select toggles Mon..Sun */}
+                  <div
+                    role="group"
+                    aria-label="Дни недели для готовки"
+                    className="grid grid-cols-7 gap-1 sm:gap-1.5"
+                  >
+                    {WEEK_DAY_META.map((d) => {
+                      const active = cookDays.includes(d.id);
+                      return (
+                        <button
+                          key={d.id}
+                          type="button"
+                          aria-label={d.day}
+                          aria-pressed={active}
+                          onClick={() => onToggleCookDay(d.id)}
+                          className={`min-h-[44px] px-1 rounded-xl border-2 text-[13px] font-bold whitespace-nowrap transition active:scale-[0.96] cursor-pointer ${
+                            active
+                              ? 'border-[#D95400] bg-[#D95400] text-white shadow-sm'
+                              : 'border-[#E4DFD4] bg-white text-[#181816] hover:border-[#CFC8B8]'
+                          }`}
+                        >
+                          {d.shortDay}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Live Freshness Schedule preview */}
+                  <div className="rounded-2xl bg-[#F6F4EF] border border-[#E4DFD4] p-2.5 sm:p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-[12px]">
+                      <span className="font-semibold text-[#181816]">
+                        Расписание свежести
+                      </span>
+                      <span className="text-[#5F5C55] text-[11px] tabular-nums">
+                        🔥 готовка · 🌿 свежее · ❄️ замор.
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-7 gap-1">
+                      {freshnessSchedule.map((item) => {
+                        const isCook = item.status === 'cook';
+                        const isFresh = item.status === 'fresh';
+                        return (
+                          <div
+                            key={item.dayId}
+                            className={`rounded-xl px-0.5 py-1.5 text-center border flex flex-col items-center justify-center gap-0.5 ${
+                              isCook
+                                ? 'bg-[#FFF0E5] border-[#F2C3A3] text-[#9A3A00]'
+                                : isFresh
+                                  ? 'bg-[#E6F5EB] border-[#BCE3C8] text-[#115C2C]'
+                                  : 'bg-[#EEF4FB] border-[#C9DDF4] text-[#1D4E89]'
+                            }`}
+                          >
+                            <span className="text-[11px] font-bold tabular-nums leading-none">
+                              {item.shortDay}
+                            </span>
+                            <span aria-hidden="true" className="text-[13px] leading-none my-0.5">
+                              {isCook ? '🔥' : isFresh ? '🌿' : '❄️'}
+                            </span>
+                            <span className="text-[8px] sm:text-[9.5px] font-extrabold tracking-tight leading-none whitespace-nowrap">
+                              {isCook ? 'ГОТОВЛЮ' : isFresh ? 'СВЕЖЕЕ' : 'ЗАМОР.'}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Kitchen equipment selector (BORROW-01) */}
+              <div className="space-y-2.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <div className="text-[15px] font-semibold text-[#181816]">
+                    Чем готовите
+                  </div>
+                  <div className="text-[12px] text-[#5F5C55]">
+                    Уберём рецепты для техники, которой нет
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {EQUIPMENT_OPTIONS.map((eq) => {
+                    const active = equipment.includes(eq.id);
+                    return (
+                      <button
+                        key={eq.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => onToggleEquipment(eq.id)}
+                        className={`min-h-[38px] px-3 rounded-xl border text-[13px] font-semibold inline-flex items-center gap-1.5 transition active:scale-[0.97] cursor-pointer ${
+                          active
+                            ? 'border-[#D95400] bg-[#FFF0E5] text-[#B64600]'
+                            : 'border-[#E4DFD4] bg-white text-[#5F5C55] hover:border-[#CFC8B8]'
+                        }`}
+                      >
+                        {active && <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={2.8} />}
+                        <span>{eq.label}</span>
                       </button>
                     );
                   })}
@@ -447,11 +870,11 @@ export default function SetupWizardView({
                     />
                     <div className="min-w-0">
                       <div className="text-[15px] font-semibold text-[#181816]">
-                        Будут ли ссобойки
+                        Будут ли ссобойки (контейнеры с собой)
                       </div>
                       <div className="text-[13px] text-[#5F5C55]">
                         {lunchbox
-                          ? 'Да, посчитаем контейнеры с собой'
+                          ? 'Да, посчитаем контейнеры на работу или учёбу'
                           : 'Нет, кушаем только дома'}
                       </div>
                     </div>
@@ -478,11 +901,12 @@ export default function SetupWizardView({
                     <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
+                        disabled={lunchboxCount <= 1}
                         onClick={() =>
                           onLunchboxCountChange(Math.max(1, lunchboxCount - 1))
                         }
                         aria-label="Уменьшить количество ссобоек"
-                        className="min-w-[46px] min-h-[46px] rounded-xl bg-white border border-[#C6DEC9] hover:border-[#157A3B] flex items-center justify-center text-[#181816] active:scale-[0.96] transition cursor-pointer"
+                        className="min-w-[46px] min-h-[46px] rounded-xl bg-white border border-[#C6DEC9] hover:border-[#157A3B] flex items-center justify-center text-[#181816] active:scale-[0.96] transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                       >
                         <Minus className="w-4 h-4" />
                       </button>
@@ -491,11 +915,12 @@ export default function SetupWizardView({
                       </span>
                       <button
                         type="button"
+                        disabled={lunchboxCount >= 10}
                         onClick={() =>
                           onLunchboxCountChange(Math.min(10, lunchboxCount + 1))
                         }
                         aria-label="Увеличить количество ссобоек"
-                        className="min-w-[46px] min-h-[46px] rounded-xl bg-white border border-[#C6DEC9] hover:border-[#157A3B] flex items-center justify-center text-[#181816] active:scale-[0.96] transition cursor-pointer"
+                        className="min-w-[46px] min-h-[46px] rounded-xl bg-white border border-[#C6DEC9] hover:border-[#157A3B] flex items-center justify-center text-[#181816] active:scale-[0.96] transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed"
                       >
                         <Plus className="w-4 h-4" />
                       </button>
@@ -521,7 +946,7 @@ export default function SetupWizardView({
                   <StoreBadge store={store} size="sm" />
                   <span className="font-semibold">{store}</span>
                   <span aria-hidden="true" className="text-[#B8B2A5]">·</span>
-                  <span className="font-semibold">{formatMouths(peopleCount)}</span>
+                  <span className="font-semibold">{formatMouths(displayMouths)}</span>
                   <span aria-hidden="true" className="text-[#B8B2A5]">·</span>
                   <span className="text-[#5F5C55]">{formatMealSlots(mealSlots)}</span>
                   {lunchbox && (
@@ -536,7 +961,7 @@ export default function SetupWizardView({
                 <button
                   type="button"
                   onClick={() => goToStep(2)}
-                  className="text-[12px] font-semibold text-[#D95400] hover:text-[#B64600] whitespace-nowrap shrink-0 cursor-pointer"
+                  className="text-[12px] font-semibold text-[#B64600] hover:text-[#8A3500] whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Изменить
                 </button>
@@ -560,7 +985,7 @@ export default function SetupWizardView({
                     className="inline-flex items-center justify-center gap-2 min-h-[58px] px-4 rounded-2xl hover:bg-[#FFF0E5]/60 transition active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95400]"
                     aria-label="Ввести свой бюджет вручную"
                   >
-                    <span className="font-display text-[42px] sm:text-[50px] font-bold leading-none tracking-tight text-[#D95400] tabular-nums">
+                    <span className="font-display text-[42px] sm:text-[50px] font-bold leading-none tracking-tight text-[#C44800] tabular-nums">
                       {formatRub(budget)}
                     </span>
                     <Pencil className="w-5 h-5 text-[#5F5C55]" />
@@ -608,6 +1033,7 @@ export default function SetupWizardView({
                       <button
                         key={p}
                         type="button"
+                        aria-pressed={active}
                         onClick={() => onBudgetChange(p)}
                         className={`min-h-[46px] px-2 rounded-2xl border-2 text-[14px] font-semibold tabular-nums whitespace-nowrap transition active:scale-[0.98] cursor-pointer ${
                           active
@@ -621,7 +1047,103 @@ export default function SetupWizardView({
                   })}
                 </div>
 
-                {/* Honest survival & comfort verdict with realistic product breakdown */}
+                {/* Live estimate summary with FIX-03.1 explicit warning + quick actions */}
+                {(() => {
+                  const isOverBudget = budget < low;
+                  const isNearBudget = !isOverBudget && high > budget;
+                  const suggestedBudget = Math.min(
+                    bounds.max,
+                    Math.max(bounds.min, Math.ceil(low / 250) * 250)
+                  );
+                  return (
+                    <div
+                      className={`rounded-2xl px-4 py-3.5 border space-y-2.5 ${
+                        isOverBudget
+                          ? 'bg-[#FDF0EE] border-[#F0BFB8]'
+                          : isNearBudget
+                            ? 'bg-[#FDF2E0] border-[#F2D194]'
+                            : 'bg-[#F6F4EF] border-transparent'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <div
+                            className={`text-[12px] font-medium ${
+                              isOverBudget
+                                ? 'text-[#8A1C13]'
+                                : isNearBudget
+                                  ? 'text-[#6B3A00]'
+                                  : 'text-[#5F5C55]'
+                            }`}
+                          >
+                            {store} · {getCookScheduleLabel(cookDays, repeatDays)}
+                            {includeVitamins && vitaminInfo.available ? ' · + витамины' : ''}
+                            {autoAdjustEconomy ? ' · автоподстройка' : ''}
+                          </div>
+                          <div
+                            className={`font-display text-[22px] font-bold tabular-nums leading-tight mt-0.5 ${
+                              isOverBudget ? 'text-[#B42318]' : 'text-[#181816]'
+                            }`}
+                          >
+                            {formatRub(low)} – {formatRub(high)}
+                          </div>
+                        </div>
+                        <div
+                          className={`text-right text-[12px] shrink-0 ${
+                            isOverBudget
+                              ? 'text-[#B42318]'
+                              : isNearBudget
+                                ? 'text-[#A35700]'
+                                : 'text-[#5F5C55]'
+                          }`}
+                        >
+                          <div className="font-semibold">7 дней</div>
+                          <div>запас ±10%</div>
+                        </div>
+                      </div>
+
+                      {isOverBudget && (
+                        <div className="pt-2 border-t border-[#F0BFB8]/70 space-y-2">
+                          <div className="flex items-start gap-2 text-[12px] font-semibold text-[#B42318] leading-snug">
+                            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                            <span>
+                              Бюджета не хватает на базовый набор (~{formatRub(low)}). Поднимите бюджет или включите автоподстройку.
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() => onBudgetChange(suggestedBudget)}
+                              className="min-h-[36px] px-3 rounded-xl bg-white border border-[#F0BFB8] hover:border-[#B42318] text-[12px] font-bold text-[#8A1C13] cursor-pointer transition"
+                            >
+                              Поднять бюджет до {formatRub(suggestedBudget)}
+                            </button>
+                            {!autoAdjustEconomy && (
+                              <button
+                                type="button"
+                                onClick={onEnableAutoAdjustImmediately}
+                                className="min-h-[36px] px-3 rounded-xl bg-[#B42318] hover:bg-[#8A1C13] text-[12px] font-bold text-white cursor-pointer transition"
+                              >
+                                Автоподстройку — сразу
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {isNearBudget && (
+                        <div className="flex items-start gap-2 pt-1.5 border-t border-[#F2D194]/70 text-[12px] font-semibold text-[#6B3A00] leading-snug">
+                          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                          <span>
+                            Верхняя граница выше бюджета на ~{formatRub(high - budget)} — в списке поможет автоподстройка.
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {/* Honest verdict with realistic product breakdown */}
                 <div
                   className={`rounded-2xl p-4 sm:p-5 border space-y-3 ${
                     insight.tone === 'red'
@@ -649,7 +1171,6 @@ export default function SetupWizardView({
                     </div>
                   </div>
 
-                  {/* Concrete affordable basket breakdown */}
                   <div className="pt-3 border-t border-black/10 space-y-2.5">
                     <div className="text-[12px] font-bold uppercase tracking-wide opacity-80">
                       {insight.sampleTitle}
@@ -705,7 +1226,7 @@ export default function SetupWizardView({
                   </div>
                 </div>
 
-                {/* Extra vitamins card — shown ONLY when budget truly leaves room */}
+                {/* Extra vitamins card */}
                 {vitaminInfo.available && (
                   <button
                     type="button"
@@ -742,26 +1263,10 @@ export default function SetupWizardView({
                     </span>
                   </button>
                 )}
-
-                {/* Live estimate summary */}
-                <div className="rounded-2xl bg-[#F6F4EF] px-4 py-3.5 flex items-center justify-between gap-3">
-                  <div>
-                    <div className="text-[12px] font-medium text-[#5F5C55]">
-                      {store} · {getPrepLabel(prepDays)}
-                      {includeVitamins && vitaminInfo.available ? ' · + витамины' : ''}
-                    </div>
-                    <div className="font-display text-[22px] font-bold text-[#181816] tabular-nums leading-tight mt-0.5">
-                      {formatRub(low)} – {formatRub(high)}
-                    </div>
-                  </div>
-                  <div className="text-right text-[12px] text-[#5F5C55] shrink-0">
-                    <div className="font-semibold text-[#181816]">7 дней</div>
-                    <div>запас ±10%</div>
-                  </div>
-                </div>
               </div>
             </motion.div>
           )}
+
           {step === 4 && (
             <motion.div
               key="wizard-step-4"
@@ -777,16 +1282,16 @@ export default function SetupWizardView({
                   <StoreBadge store={store} size="sm" />
                   <span className="font-semibold">{store}</span>
                   <span aria-hidden="true" className="text-[#B8B2A5]">·</span>
-                  <span className="font-semibold">{formatMouths(peopleCount)}</span>
+                  <span className="font-semibold">{formatMouths(displayMouths)}</span>
                   <span aria-hidden="true" className="text-[#B8B2A5]">·</span>
-                  <span className="text-[#D95400] font-semibold tabular-nums">
+                  <span className="text-[#B64600] font-semibold tabular-nums">
                     {formatRub(budget)}
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={() => goToStep(3)}
-                  className="text-[12px] font-semibold text-[#D95400] hover:text-[#B64600] whitespace-nowrap shrink-0 cursor-pointer"
+                  className="text-[12px] font-semibold text-[#B64600] hover:text-[#8A3500] whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Изменить
                 </button>
@@ -799,7 +1304,7 @@ export default function SetupWizardView({
                     Какой у тебя тип питания?
                   </h1>
                   <p className="text-[13px] text-[#5F5C55] mt-1">
-                    Это поможет подобрать подходящие блюда.
+                    Это поможет подобрать подходящие блюда и список продуктов.
                   </p>
                 </div>
 
@@ -810,7 +1315,14 @@ export default function SetupWizardView({
                       <button
                         key={opt.value}
                         type="button"
-                        onClick={() => onDietTypeChange(opt.value)}
+                        onClick={() => {
+                          onDietTypeChange(opt.value);
+                          if (!hasRestrictions) {
+                            scheduleAutoAdvance(5);
+                          } else {
+                            clearAutoAdvance();
+                          }
+                        }}
                         aria-pressed={active}
                         className={`min-h-[78px] px-4 py-3.5 rounded-2xl border-2 text-left flex items-center gap-3.5 transition active:scale-[0.98] cursor-pointer ${
                           active
@@ -851,13 +1363,65 @@ export default function SetupWizardView({
 
               <hr className="border-[#E4DFD4]" />
 
+              {/* Custom product exclusion input (BORROW-03) */}
+              <div className="space-y-2.5">
+                <label
+                  htmlFor="custom-exclusion-input"
+                  className="block text-[14px] font-bold text-[#181816]"
+                >
+                  Свой продукт-исключение
+                </label>
+                <form onSubmit={handleSubmitCustomExclusion} className="flex gap-2">
+                  <input
+                    id="custom-exclusion-input"
+                    type="text"
+                    value={customInput}
+                    onChange={(e) => setCustomInput(e.target.value)}
+                    placeholder="Например: молоко, свинина, фасоль"
+                    className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-[#CFC8B8] bg-white text-[14px] text-[#181816] focus:border-[#D95400] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={customInput.trim().length < 2}
+                    className="min-h-[44px] px-4 rounded-xl bg-[#181816] hover:bg-[#2A2A27] disabled:opacity-40 text-white text-[13px] font-semibold cursor-pointer transition shrink-0"
+                  >
+                    Добавить
+                  </button>
+                </form>
+                {customExclusions.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    {customExclusions.map((term) => (
+                      <span
+                        key={term}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#FDF0EE] border border-[#F0BFB8] text-[12px] font-semibold text-[#8A1C13]"
+                      >
+                        <span>Без: {term}</span>
+                        <button
+                          type="button"
+                          onClick={() => onRemoveCustomExclusion(term)}
+                          aria-label={`Удалить исключение ${term}`}
+                          className="hover:text-[#181816] cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               {/* Allergies & restrictions switch */}
               <div className="space-y-4">
                 <button
                   type="button"
                   role="switch"
                   aria-checked={hasRestrictions}
-                  onClick={onHasRestrictionsToggle}
+                  onClick={() => {
+                    if (!hasRestrictions) {
+                      clearAutoAdvance();
+                    }
+                    onHasRestrictionsToggle();
+                  }}
                   className={`w-full min-h-[68px] px-4 py-3.5 rounded-2xl border-2 flex items-center justify-between gap-3 text-left transition active:scale-[0.99] cursor-pointer ${
                     hasRestrictions
                       ? 'border-[#D95400] bg-[#FFF7F1]'
@@ -872,7 +1436,7 @@ export default function SetupWizardView({
                       {hasRestrictions
                         ? excludedTags.length > 0
                           ? `Отмечено ограничений: ${excludedTags.length}`
-                          : 'Выберите продукты ниже — уберём их из списка'
+                          : 'Выберите продукты ниже — уберём их из меню и списка'
                         : 'Нет ограничений — подходит всё'}
                     </div>
                   </div>
@@ -903,21 +1467,20 @@ export default function SetupWizardView({
                               Аллергии и ограничения
                             </h2>
                             <p className="text-[13px] text-[#5F5C55] mt-0.5">
-                              Отметь всё, что не должно попасть в меню. Список длинный — листай.
+                              Отметь всё, что не должно попасть в меню.
                             </p>
                           </div>
                           {excludedTags.length > 0 && (
                             <button
                               type="button"
                               onClick={onClearExcludedTags}
-                              className="text-[12px] font-semibold text-[#D95400] hover:text-[#B64600] whitespace-nowrap shrink-0 mt-1 cursor-pointer"
+                              className="text-[12px] font-semibold text-[#B64600] hover:text-[#8A3500] whitespace-nowrap shrink-0 mt-1 cursor-pointer"
                             >
                               Сбросить ({excludedTags.length})
                             </button>
                           )}
                         </div>
 
-                        {/* Group: Аллергии */}
                         <div className="space-y-2.5">
                           <div className="text-[13px] font-bold uppercase tracking-wide text-[#8A1C13]">
                             Аллергии
@@ -958,7 +1521,6 @@ export default function SetupWizardView({
                           </div>
                         </div>
 
-                        {/* Group: Не люблю */}
                         <div className="space-y-2.5">
                           <div className="text-[13px] font-bold uppercase tracking-wide text-[#A35700]">
                             Не люблю
@@ -989,7 +1551,7 @@ export default function SetupWizardView({
                                   </span>
                                   {active && (
                                     <Check
-                                      className="w-4 h-4 text-[#D95400] shrink-0"
+                                      className="w-4 h-4 text-[#B64600] shrink-0"
                                       strokeWidth={2.8}
                                     />
                                   )}
@@ -1005,6 +1567,7 @@ export default function SetupWizardView({
               </div>
             </motion.div>
           )}
+
           {step === 5 && (
             <motion.div
               key="wizard-step-5"
@@ -1015,17 +1578,27 @@ export default function SetupWizardView({
               className="flex-1 flex flex-col"
             >
               <MealSwipeStep
-                people={people}
+                key={`${dietType}:${hasRestrictions}:${excludedTags.join(',')}:${customExclusions.join(',')}:${equipment.join(',')}:${mealSlots.join(',')}`}
+                adults={adults}
+                childrenCount={childrenCount}
+                portionSize={portionSize}
+                equipment={equipment}
                 store={store}
                 budget={budget}
                 mealSlots={mealSlots}
-                prepDays={prepDays}
+                cookDays={cookDays}
+                repeatDays={repeatDays}
                 includeVitamins={includeVitamins}
                 dietType={dietType}
                 hasRestrictions={hasRestrictions}
                 excludedTags={excludedTags}
+                customExclusions={customExclusions}
                 likedDishIds={likedDishIds}
                 dislikedDishIds={dislikedDishIds}
+                cardIdx={swipeCardIdx}
+                history={swipeHistory}
+                showSummary={swipeCompleted}
+                onSwipeStateChange={onSwipeStateChange}
                 onSwipePrefsChange={onSwipePrefsChange}
                 onOpenMenu={() => onFinishSetup('menu')}
                 onOpenList={() => onFinishSetup('list')}
@@ -1035,14 +1608,14 @@ export default function SetupWizardView({
         </AnimatePresence>
       </div>
 
-      {/* App-like thumb-zone action bar (fixed on mobile, inline on desktop) */}
+      {/* App-like thumb-zone action bar */}
       <div className="fixed bottom-0 left-0 right-0 z-30 bg-[#F6F4EF]/95 backdrop-blur-md border-t border-[#E4DFD4] px-4 py-3 safe-bottom sm:static sm:bg-transparent sm:border-0 sm:p-0 sm:mt-5">
         <div className="max-w-2xl mx-auto flex items-center gap-2.5">
           {step === 1 ? (
             <button
               type="button"
               onClick={() => goToStep(2)}
-              className="w-full min-h-[58px] px-6 rounded-2xl bg-[#D95400] hover:bg-[#B64600] text-white text-[17px] font-bold flex items-center justify-center gap-2 shadow-[0_8px_20px_rgba(217,84,0,0.25)] transition active:scale-[0.99] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#181816]"
+              className="w-full min-h-[58px] px-6 rounded-2xl bg-[#C44800] hover:bg-[#A63D00] text-white text-[17px] font-bold flex items-center justify-center gap-2 shadow-[0_8px_20px_rgba(196,72,0,0.25)] transition active:scale-[0.99] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#181816]"
             >
               <span>Далее: график и ссобойки</span>
               <ArrowRight className="w-5 h-5" />
@@ -1061,7 +1634,7 @@ export default function SetupWizardView({
               <button
                 type="button"
                 onClick={() => goToStep(3)}
-                className="flex-1 min-h-[58px] px-5 rounded-2xl bg-[#D95400] hover:bg-[#B64600] text-white text-[17px] font-bold flex items-center justify-center gap-2 shadow-[0_8px_20px_rgba(217,84,0,0.25)] transition active:scale-[0.99] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#181816]"
+                className="flex-1 min-h-[58px] px-5 rounded-2xl bg-[#C44800] hover:bg-[#A63D00] text-white text-[17px] font-bold flex items-center justify-center gap-2 shadow-[0_8px_20px_rgba(196,72,0,0.25)] transition active:scale-[0.99] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#181816]"
               >
                 <span>Далее: бюджет</span>
                 <ArrowRight className="w-5 h-5" />
@@ -1081,7 +1654,7 @@ export default function SetupWizardView({
               <button
                 type="button"
                 onClick={() => goToStep(4)}
-                className="flex-1 min-h-[58px] px-5 rounded-2xl bg-[#D95400] hover:bg-[#B64600] text-white text-[17px] font-bold flex items-center justify-center gap-2 shadow-[0_8px_20px_rgba(217,84,0,0.25)] transition active:scale-[0.99] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#181816]"
+                className="flex-1 min-h-[58px] px-5 rounded-2xl bg-[#C44800] hover:bg-[#A63D00] text-white text-[17px] font-bold flex items-center justify-center gap-2 shadow-[0_8px_20px_rgba(196,72,0,0.25)] transition active:scale-[0.99] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#181816]"
               >
                 <span>Далее: тип питания</span>
                 <ArrowRight className="w-5 h-5" />
@@ -1101,7 +1674,7 @@ export default function SetupWizardView({
               <button
                 type="button"
                 onClick={() => goToStep(5)}
-                className="flex-1 min-h-[58px] px-5 rounded-2xl bg-[#D95400] hover:bg-[#B64600] text-white text-[17px] font-bold flex items-center justify-center gap-2 shadow-[0_8px_20px_rgba(217,84,0,0.25)] transition active:scale-[0.99] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#181816]"
+                className="flex-1 min-h-[58px] px-5 rounded-2xl bg-[#C44800] hover:bg-[#A63D00] text-white text-[17px] font-bold flex items-center justify-center gap-2 shadow-[0_8px_20px_rgba(196,72,0,0.25)] transition active:scale-[0.99] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#181816]"
               >
                 <span>Далее: выбрать блюда</span>
                 <ArrowRight className="w-5 h-5" />
@@ -1121,7 +1694,7 @@ export default function SetupWizardView({
               <button
                 type="button"
                 onClick={() => onFinishSetup('list')}
-                className="flex-1 min-h-[58px] px-5 rounded-2xl bg-[#D95400] hover:bg-[#B64600] text-white text-[17px] font-bold flex items-center justify-center gap-2 shadow-[0_8px_20px_rgba(217,84,0,0.25)] transition active:scale-[0.99] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#181816]"
+                className="flex-1 min-h-[58px] px-5 rounded-2xl bg-[#C44800] hover:bg-[#A63D00] text-white text-[17px] font-bold flex items-center justify-center gap-2 shadow-[0_8px_20px_rgba(196,72,0,0.25)] transition active:scale-[0.99] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#181816]"
               >
                 <span>Список и меню</span>
                 <ArrowRight className="w-5 h-5" />

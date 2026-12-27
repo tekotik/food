@@ -11,58 +11,10 @@ const BADGE_STYLE: Record<
   StoreName,
   { bg: string; text: string; label: string; rounded?: 'full' | 'lg' }
 > = {
-  'Пятёрочка': {
-    bg: 'bg-[#E52329]',
+  'Ашан': {
+    bg: 'bg-[#E11D48]',
     text: 'text-white font-black',
-    label: '5',
-    rounded: 'full',
-  },
-  'Магнит': {
-    bg: 'bg-[#E30613]',
-    text: 'text-white font-black',
-    label: 'М',
-    rounded: 'lg',
-  },
-  'Лента': {
-    bg: 'bg-[#003C96]',
-    text: 'text-[#FFD400] font-black',
-    label: 'Л',
-    rounded: 'lg',
-  },
-  'Перекрёсток': {
-    bg: 'bg-[#007B3D]',
-    text: 'text-white font-black',
-    label: 'П',
-    rounded: 'lg',
-  },
-  'Чижик': {
-    bg: 'bg-[#FFD400]',
-    text: 'text-[#181816] font-black',
-    label: 'Ч',
-    rounded: 'lg',
-  },
-  'Светофор': {
-    bg: 'bg-[#1C1C1A]',
-    text: 'text-white font-black',
-    label: '',
-    rounded: 'lg',
-  },
-  'Маяк': {
-    bg: 'bg-[#D62828]',
-    text: 'text-white font-black',
-    label: 'М',
-    rounded: 'full',
-  },
-  'Доброцен': {
-    bg: 'bg-[#E04F16]',
-    text: 'text-white font-black',
-    label: 'Д',
-    rounded: 'lg',
-  },
-  'Дикси': {
-    bg: 'bg-[#F36F21]',
-    text: 'text-white font-black',
-    label: 'Д',
+    label: 'А',
     rounded: 'lg',
   },
   'Верный': {
@@ -77,16 +29,40 @@ const BADGE_STYLE: Record<
     label: 'Да',
     rounded: 'lg',
   },
-  'Семишагофф': {
-    bg: 'bg-[#006837]',
-    text: 'text-[#FFD200] font-black',
-    label: '7',
+  'Дикси': {
+    bg: 'bg-[#F36F21]',
+    text: 'text-white font-black',
+    label: 'Д',
     rounded: 'lg',
   },
-  'Народный': {
-    bg: 'bg-[#1D4ED8]',
+  'Доброцен': {
+    bg: 'bg-[#E04F16]',
     text: 'text-white font-black',
-    label: 'Н',
+    label: 'Д',
+    rounded: 'lg',
+  },
+  'Лента': {
+    bg: 'bg-[#003C96]',
+    text: 'text-[#FFD400] font-black',
+    label: 'Л',
+    rounded: 'lg',
+  },
+  'Магнит': {
+    bg: 'bg-[#E30613]',
+    text: 'text-white font-black',
+    label: 'М',
+    rounded: 'lg',
+  },
+  'Маяк': {
+    bg: 'bg-[#D62828]',
+    text: 'text-white font-black',
+    label: 'М',
+    rounded: 'full',
+  },
+  'Метро': {
+    bg: 'bg-[#002D72]',
+    text: 'text-[#FACC15] font-black',
+    label: 'М',
     rounded: 'lg',
   },
   'Монетка': {
@@ -95,16 +71,52 @@ const BADGE_STYLE: Record<
     label: 'М',
     rounded: 'full',
   },
+  'Народный': {
+    bg: 'bg-[#1D4ED8]',
+    text: 'text-white font-black',
+    label: 'Н',
+    rounded: 'lg',
+  },
   'Низкоцен': {
     bg: 'bg-[#DC2626]',
     text: 'text-[#FDE047] font-black',
     label: 'Н',
     rounded: 'lg',
   },
+  'Перекрёсток': {
+    bg: 'bg-[#007B3D]',
+    text: 'text-white font-black',
+    label: 'П',
+    rounded: 'lg',
+  },
   'Победа': {
     bg: 'bg-[#0E7490]',
     text: 'text-white font-black',
     label: 'П',
+    rounded: 'lg',
+  },
+  'Пятёрочка': {
+    bg: 'bg-[#E52329]',
+    text: 'text-white font-black',
+    label: '5',
+    rounded: 'full',
+  },
+  'Светофор': {
+    bg: 'bg-[#1C1C1A]',
+    text: 'text-white font-black',
+    label: '',
+    rounded: 'lg',
+  },
+  'Семишагофф': {
+    bg: 'bg-[#006837]',
+    text: 'text-[#FFD200] font-black',
+    label: '7',
+    rounded: 'lg',
+  },
+  'Чижик': {
+    bg: 'bg-[#FFD400]',
+    text: 'text-[#181816] font-black',
+    label: 'Ч',
     rounded: 'lg',
   },
 };

@@ -12,8 +12,10 @@ import {
   FAQ_ITEMS,
   PAYWALL_ENABLED,
   STORE_LIST,
+  formatRub,
   type AppView,
 } from '@/lib/baton-data';
+import { RUSSIAN_SWIPE_DISHES, estimateDishCost } from '@/lib/russian-dishes';
 
 interface StartViewProps {
   onNavigate: (view: AppView) => void;
@@ -33,7 +35,7 @@ const VALUE_FEATURES = [
   {
     num: '03',
     title: 'Под ваш бюджет и сеть',
-    text: 'Корзина подстраивается под выбранную сумму и ориентиры цен в 16 бюджетных и крупных сетях.',
+    text: `Корзина подстраивается под выбранную сумму и ориентиры цен в ${STORE_LIST.length} бюджетных и крупных сетях.`,
   },
   {
     num: '04',
@@ -52,8 +54,22 @@ const VALUE_FEATURES = [
   },
 ];
 
+const EXAMPLE_BF =
+  RUSSIAN_SWIPE_DISHES.breakfast.find((d) => d.id === 'ru-bf-buckwheat-onion') ||
+  RUSSIAN_SWIPE_DISHES.breakfast[0];
+const EXAMPLE_LN =
+  RUSSIAN_SWIPE_DISHES.lunch.find((d) => d.id === 'ru-ln-lean-shchi') ||
+  RUSSIAN_SWIPE_DISHES.lunch[0];
+const EXAMPLE_DN =
+  RUSSIAN_SWIPE_DISHES.dinner.find((d) => d.id === 'ru-dn-bean-ragout') ||
+  RUSSIAN_SWIPE_DISHES.dinner[0];
+
 export default function StartView({ onNavigate }: StartViewProps) {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const bfCost = estimateDishCost(EXAMPLE_BF, 1, 'Верный');
+  const lnCost = estimateDishCost(EXAMPLE_LN, 1, 'Верный');
+  const dnCost = estimateDishCost(EXAMPLE_DN, 1, 'Верный');
+  const dayExampleTotal = bfCost + lnCost + dnCost;
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-16 space-y-14 sm:space-y-20">
@@ -81,13 +97,13 @@ export default function StartView({ onNavigate }: StartViewProps) {
               <button
                 type="button"
                 onClick={() => onNavigate('setup')}
-                className="w-full sm:w-auto sm:min-w-[320px] min-h-[68px] sm:min-h-[72px] px-8 sm:px-10 rounded-3xl bg-[#D95400] hover:bg-[#B64600] text-white font-display text-[20px] sm:text-[22px] font-bold tracking-tight flex items-center justify-center gap-3 shadow-[0_14px_30px_rgba(217,84,0,0.3)] transition active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#181816]"
+                className="w-full sm:w-auto sm:min-w-[320px] min-h-[68px] sm:min-h-[72px] px-8 sm:px-10 rounded-3xl bg-[#C44800] hover:bg-[#A63D00] text-white font-display text-[20px] sm:text-[22px] font-bold tracking-tight flex items-center justify-center gap-3 shadow-[0_14px_30px_rgba(196,72,0,0.3)] transition active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#181816]"
               >
                 <span>Собрать меню</span>
                 <ArrowRight className="w-6 h-6 shrink-0" strokeWidth={2.4} />
               </button>
               <div className="text-[13px] text-[#5F5C55] pl-1">
-                Займёт меньше минуты · 3 простых шага на отдельном экране
+                Займёт меньше минуты · несколько простых шагов на отдельном экране
               </div>
             </div>
 
@@ -98,32 +114,37 @@ export default function StartView({ onNavigate }: StartViewProps) {
             </p>
           </div>
 
-          {/* Proof metrics */}
-          <div className="grid grid-cols-3 gap-4 pt-4 border-t border-[#E4DFD4]">
-            <div>
-              <div className="font-display text-[22px] sm:text-[24px] font-bold text-[#157A3B] tabular-nums">
-                +1 200 ₽
+          {/* Data-driven proof metrics & Verny 1-day example */}
+          <div className="space-y-3 pt-4 border-t border-[#E4DFD4]">
+            <div className="grid grid-cols-3 gap-4">
+              <div>
+                <div className="font-display text-[22px] sm:text-[24px] font-bold text-[#157A3B] tabular-nums">
+                  ≈{formatRub(dayExampleTotal)}
+                </div>
+                <div className="text-[12px] sm:text-[13px] text-[#5F5C55] mt-0.5 leading-snug">
+                  день на 1 рот в «Верном»
+                </div>
               </div>
-              <div className="text-[12px] sm:text-[13px] text-[#5F5C55] mt-0.5 leading-snug">
-                экономия в неделю без лишних покупок
+              <div>
+                <div className="font-display text-[22px] sm:text-[24px] font-bold text-[#181816] tabular-nums">
+                  25 минут
+                </div>
+                <div className="text-[12px] sm:text-[13px] text-[#5F5C55] mt-0.5 leading-snug">
+                  среднее время готовки вечером
+                </div>
+              </div>
+              <div>
+                <div className="font-display text-[22px] sm:text-[24px] font-bold text-[#181816] tabular-nums">
+                  {STORE_LIST.length} сетей
+                </div>
+                <div className="text-[12px] sm:text-[13px] text-[#5F5C55] mt-0.5 leading-snug">
+                  от дискаунтеров до гипермаркетов
+                </div>
               </div>
             </div>
-            <div>
-              <div className="font-display text-[22px] sm:text-[24px] font-bold text-[#181816] tabular-nums">
-                25 минут
-              </div>
-              <div className="text-[12px] sm:text-[13px] text-[#5F5C55] mt-0.5 leading-snug">
-                среднее время готовки вечером
-              </div>
-            </div>
-            <div>
-              <div className="font-display text-[22px] sm:text-[24px] font-bold text-[#181816] tabular-nums">
-                {STORE_LIST.length} сетей
-              </div>
-              <div className="text-[12px] sm:text-[13px] text-[#5F5C55] mt-0.5 leading-snug">
-                от дискаунтеров до гипермаркетов
-              </div>
-            </div>
+            <p className="text-[12px] text-[#5F5C55] leading-snug">
+              Пример дня на одного («Верный»): рассыпчатая гречка ≈{formatRub(bfCost)}, постные щи ≈{formatRub(lnCost)}, тушёная фасоль ≈{formatRub(dnCost)} · по срезу нояб. 2026, цены зависят от магазина.
+            </p>
           </div>
         </div>
 
@@ -174,7 +195,7 @@ export default function StartView({ onNavigate }: StartViewProps) {
               key={feat.num}
               className="pt-4 border-t border-[#D8D2C5] flex flex-col gap-1.5"
             >
-              <span className="font-display text-[13px] font-semibold text-[#D95400] tabular-nums">
+              <span className="font-display text-[13px] font-semibold text-[#B64600] tabular-nums">
                 {feat.num}.
               </span>
               <h3 className="font-display text-[18px] font-semibold text-[#181816] leading-snug">

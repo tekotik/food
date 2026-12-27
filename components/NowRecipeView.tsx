@@ -13,25 +13,53 @@ import {
 } from 'lucide-react';
 import {
   MEAL_SLOT_LABELS,
+  formatDishPortions,
   formatMouths,
+  formatMouthsBreakdown,
   formatPlusRub,
   getActualSwapSavings,
   getDishBasketMatch,
+  getEffectiveEatersFactor,
   getItemPriceForStore,
   getOrderedMealSlots,
-  getPeopleCount,
+  getWeekFreshnessSchedule,
   scaleAmountHint,
   type DietType,
+  type EquipmentId,
+  type FreshnessStatus,
   type MealSlot,
   type MenuDay,
-  type PeopleOption,
+  type PortionSize,
+  type RepeatDaysOption,
   type ShoppingItem,
   type StoreName,
+  type WeekDayId,
 } from '@/lib/baton-data';
 import {
-  getAnySlotRecipeOption,
   getMatchingDishesForSlot,
+  getSafeSlotRecipeOption,
 } from '@/lib/russian-dishes';
+
+const NOW_FRESHNESS_BADGES: Record<
+  FreshnessStatus,
+  { icon: string; badge: string; toneClass: string }
+> = {
+  cook: {
+    icon: '🔥',
+    badge: '🔥 ГОТОВЛЮ',
+    toneClass: 'text-[#B64600] bg-[#FFF0E5]',
+  },
+  fresh: {
+    icon: '🌿',
+    badge: '🌿 СВЕЖЕЕ',
+    toneClass: 'text-[#115C2C] bg-[#E6F5EB]',
+  },
+  frozen: {
+    icon: '❄️',
+    badge: '❄️ ЗАМОР.',
+    toneClass: 'text-[#1D4ED8] bg-[#EFF6FF]',
+  },
+};
 
 interface NowRecipeViewProps {
   menuDays: MenuDay[];
@@ -39,12 +67,18 @@ interface NowRecipeViewProps {
   activeMealSlot: MealSlot;
   mealSlots: MealSlot[];
   daySlotDishes: Record<string, Partial<Record<MealSlot, string>>>;
-  people: PeopleOption;
+  cookDays: WeekDayId[];
+  repeatDays: RepeatDaysOption;
+  adults: number;
+  childrenCount: number;
+  portionSize: PortionSize;
+  equipment: EquipmentId[];
   store: StoreName;
   budget: number;
   dietType: DietType;
   hasRestrictions: boolean;
   excludedTags: string[];
+  customExclusions: string[];
   lunchbox: boolean;
   cookedIds: string[];
   items: ShoppingItem[];
@@ -60,12 +94,18 @@ export default function NowRecipeView({
   activeMealSlot,
   mealSlots,
   daySlotDishes,
-  people,
+  cookDays,
+  repeatDays,
+  adults,
+  childrenCount,
+  portionSize,
+  equipment,
   store,
   budget,
   dietType,
   hasRestrictions,
   excludedTags,
+  customExclusions,
   lunchbox,
   cookedIds,
   items,
@@ -80,12 +120,29 @@ export default function NowRecipeView({
     : orderedSlots[0];
   const currentDay =
     menuDays.find((d) => d.id === activeDayId) || menuDays[0];
+  const weekSchedule = getWeekFreshnessSchedule(cookDays, repeatDays);
+  const scheduleByDayId = new Map(weekSchedule.map((info) => [info.dayId, info]));
+  const currentFreshnessInfo = scheduleByDayId.get(currentDay.id as WeekDayId);
+  const currentFreshnessBadge =
+    NOW_FRESHNESS_BADGES[currentFreshnessInfo?.status || 'cook'];
+
+  const displayMouths = adults + childrenCount * 0.5;
+  const effectiveEaters = getEffectiveEatersFactor(adults, childrenCount, portionSize);
 
   const dayMap = daySlotDishes[currentDay.id] || {};
-  const currentDish = getAnySlotRecipeOption(
+  const currentDish = getSafeSlotRecipeOption(
     currentSlot,
     dayMap[currentSlot],
-    currentDay.id
+    currentDay.id,
+    dietType,
+    hasRestrictions,
+    excludedTags,
+    budget,
+    effectiveEaters,
+    store,
+    orderedSlots.length,
+    customExclusions,
+    equipment
   );
   const slotOptions = getMatchingDishesForSlot(
     currentSlot,
@@ -93,9 +150,11 @@ export default function NowRecipeView({
     hasRestrictions,
     excludedTags,
     budget,
-    people,
+    effectiveEaters,
     store,
-    orderedSlots.length
+    orderedSlots.length,
+    customExclusions,
+    equipment
   ).slice(0, 6);
 
   const dishKey = `${currentDay.id}:${currentSlot}:${currentDish.id}`;
@@ -128,14 +187,17 @@ export default function NowRecipeView({
 
   const savedByHome = items
     .filter((i) => i.inHome)
-    .reduce((sum, i) => sum + getItemPriceForStore(i, store), 0);
+    .reduce((sum, i) => sum + getItemPriceForStore(i, store, effectiveEaters), 0);
   const checkedItemsCount = items.filter((i) => !i.inHome && i.checked).length;
-  const swapSavings = getActualSwapSavings(items, store);
+  const swapSavings = getActualSwapSavings(items, store, effectiveEaters);
   const hasRealProgress =
     checkedItemsCount > 0 || savedByHome > 0 || cookedIds.length > 0;
   const totalSavings = savedByHome + swapSavings;
   const isCooked = cookedIds.includes(cookKey);
-  const peopleLabel = getPeopleCount(people);
+  const itemById = new Map(items.map((it) => [it.id, it]));
+  const batchYieldLabel = currentDish.batchFriendly
+    ? formatDishPortions(currentDish.portions, displayMouths)
+    : null;
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-24 md:pb-16 space-y-4">
@@ -143,18 +205,23 @@ export default function NowRecipeView({
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
         {menuDays.map((d) => {
           const active = d.id === currentDay.id;
+          const info = scheduleByDayId.get(d.id as WeekDayId);
+          const badge = NOW_FRESHNESS_BADGES[info?.status || 'cook'];
           return (
             <button
               key={d.id}
               type="button"
               onClick={() => onSelectDay(d.id)}
-              className={`min-h-[44px] px-4 rounded-2xl text-[14px] font-semibold whitespace-nowrap shrink-0 border transition cursor-pointer ${
+              className={`min-h-[44px] px-3.5 rounded-2xl text-[14px] font-semibold whitespace-nowrap shrink-0 border inline-flex items-center gap-1.5 transition cursor-pointer ${
                 active
                   ? 'bg-[#181816] border-[#181816] text-white'
                   : 'bg-white border-[#E4DFD4] text-[#5F5C55] hover:text-[#181816]'
               }`}
             >
-              {d.shortDay} · {d.day}
+              <span aria-hidden="true">{badge.icon}</span>
+              <span>
+                {d.shortDay} · {d.day}
+              </span>
             </button>
           );
         })}
@@ -179,7 +246,7 @@ export default function NowRecipeView({
               onClick={() => onSelectMealSlot(slot)}
               className={`min-h-[46px] px-3 rounded-xl text-[14px] sm:text-[15px] font-bold whitespace-nowrap transition cursor-pointer ${
                 active
-                  ? 'bg-white text-[#D95400] shadow-sm'
+                  ? 'bg-white text-[#B64600] shadow-sm'
                   : 'text-[#5F5C55] hover:text-[#181816]'
               }`}
             >
@@ -210,13 +277,23 @@ export default function NowRecipeView({
                 Что понадобится
               </h2>
               <span className="text-[12px] text-[#5F5C55] tabular-nums">
-                на {formatMouths(peopleLabel)}
+                на {formatMouthsBreakdown(adults, childrenCount)}
               </span>
             </div>
 
             <div className="divide-y divide-[#EFECE5]">
               {currentDish.ingredients.map((ig, idx) => {
                 const checked = doneIngs.includes(idx);
+                const listEntry = ig.itemId ? itemById.get(ig.itemId) : undefined;
+                const statusTag = ig.isPantry || !ig.itemId
+                  ? { label: 'домашние запасы', tone: 'text-[#6A665E] bg-[#F6F4EF]' }
+                  : !listEntry
+                    ? { label: 'нет в списке', tone: 'text-[#9A4D00] bg-[#FFF8EB]' }
+                    : listEntry.inHome
+                      ? { label: 'уже дома', tone: 'text-[#115C2C] bg-[#E6F5EB]' }
+                      : listEntry.checked
+                        ? { label: 'куплено', tone: 'text-[#115C2C] bg-[#E6F5EB]' }
+                        : null;
                 return (
                   <button
                     key={`${ig.name}-${idx}`}
@@ -234,16 +311,25 @@ export default function NowRecipeView({
                       >
                         {checked && <Check className="w-3.5 h-3.5" strokeWidth={3} />}
                       </span>
-                      <span
-                        className={`text-[15px] ${
-                          checked ? 'line-through text-[#8C877D]' : 'text-[#181816]'
-                        }`}
-                      >
-                        {ig.name}
+                      <span className="min-w-0 flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`text-[15px] ${
+                            checked ? 'line-through text-[#8C877D]' : 'text-[#181816]'
+                          }`}
+                        >
+                          {ig.name}
+                        </span>
+                        {statusTag && (
+                          <span
+                            className={`text-[11px] font-semibold px-1.5 py-0.5 rounded-md ${statusTag.tone}`}
+                          >
+                            {statusTag.label}
+                          </span>
+                        )}
                       </span>
                     </span>
                     <span className="text-[14px] font-semibold text-[#5F5C55] tabular-nums whitespace-nowrap shrink-0">
-                      {scaleAmountHint(ig.amountBase, people)}
+                      {scaleAmountHint(ig.amountBase, effectiveEaters)}
                     </span>
                   </button>
                 );
@@ -256,8 +342,22 @@ export default function NowRecipeView({
         <div className="lg:col-span-7 space-y-4">
           <article className="bg-white rounded-3xl p-5 sm:p-7 border border-[#E4DFD4] space-y-5">
             <div className="space-y-2">
-              <div className="text-[13px] font-bold text-[#D95400]">
-                {currentDay.day} · {MEAL_SLOT_LABELS[currentSlot]}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[13px] font-bold text-[#B64600]">
+                  {currentDay.day} · {MEAL_SLOT_LABELS[currentSlot]}
+                </div>
+                {currentFreshnessInfo && (
+                  <span
+                    className={`text-[12px] font-bold px-2.5 py-1 rounded-xl inline-flex items-center gap-1.5 ${currentFreshnessBadge.toneClass}`}
+                  >
+                    <span>{currentFreshnessBadge.badge}</span>
+                    {currentFreshnessInfo.status !== 'cook' && (
+                      <span className="font-semibold">
+                        · {currentFreshnessInfo.reheatLabel}
+                      </span>
+                    )}
+                  </span>
+                )}
               </div>
               <h1 className="font-display text-[26px] sm:text-[32px] font-bold leading-[1.15] tracking-tight text-[#181816] text-balance">
                 {currentDish.dish}
@@ -265,11 +365,14 @@ export default function NowRecipeView({
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px] text-[#5F5C55] pt-0.5">
                 <span className="inline-flex items-center gap-1.5 tabular-nums">
                   <Clock className="w-4 h-4 text-[#8C877D]" />
-                  {currentDish.time}
+                  {currentFreshnessInfo && currentFreshnessInfo.status !== 'cook'
+                    ? `разогрев 5 мин (готовка ${currentDish.time})`
+                    : currentDish.time}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Users className="w-4 h-4 text-[#8C877D]" />
-                  {currentDish.portions}
+                  на {formatMouths(displayMouths)}
+                  {batchYieldLabel ? ` (выход впрок: ${batchYieldLabel})` : ''}
                 </span>
                 {lunchbox && currentDish.leftover && (
                   <span className="inline-flex items-center gap-1.5 text-[#157A3B] font-medium">

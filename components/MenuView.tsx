@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import Image from 'next/image';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -14,27 +14,58 @@ import {
   Utensils,
 } from 'lucide-react';
 import {
+  COOK_SCHEDULE_PRESETS,
   MEAL_SLOT_LABELS,
+  findMatchingCookPreset,
+  formatDishPortions,
   formatMouths,
+  formatMouthsBreakdown,
   formatPreferencesSummary,
+  getCookScheduleLabel,
   getDishBasketMatch,
+  getEffectiveEatersFactor,
   getEffectiveMenuDays,
   getOrderedMealSlots,
-  getPeopleCount,
-  getPrepLabel,
   type DietType,
+  type EquipmentId,
+  type FreshnessStatus,
   type MealSlot,
   type MenuDay,
-  type PeopleOption,
-  type PrepDaysOption,
+  type PortionSize,
+  type RepeatDaysOption,
   type ShoppingItem,
   type StoreName,
+  type WeekDayId,
 } from '@/lib/baton-data';
 import {
   estimatePlanNutrition,
-  getAnySlotRecipeOption,
   getMatchingDishesForSlot,
+  getSafeSlotRecipeOption,
 } from '@/lib/russian-dishes';
+
+const FRESHNESS_BADGE_MAP: Record<
+  FreshnessStatus,
+  { icon: string; short: string; badge: string; toneClass: string }
+> = {
+  cook: {
+    icon: '🔥',
+    short: 'Готовлю',
+    badge: '🔥 ГОТОВЛЮ',
+    toneClass: 'text-[#B64600] bg-[#FFF0E5]',
+  },
+  fresh: {
+    icon: '🌿',
+    short: 'Свежее',
+    badge: '🌿 СВЕЖЕЕ',
+    toneClass: 'text-[#115C2C] bg-[#E6F5EB]',
+  },
+  frozen: {
+    icon: '❄️',
+    short: 'Замор.',
+    badge: '❄️ ЗАМОР.',
+    toneClass: 'text-[#1D4ED8] bg-[#EFF6FF]',
+  },
+};
 
 interface MenuViewProps {
   menuDays: MenuDay[];
@@ -42,19 +73,24 @@ interface MenuViewProps {
   mealSlots: MealSlot[];
   daySlotDishes: Record<string, Partial<Record<MealSlot, string>>>;
   items: ShoppingItem[];
-  prepDays: PrepDaysOption;
+  cookDays: WeekDayId[];
+  repeatDays: RepeatDaysOption;
   lunchbox: boolean;
   includeVitamins: boolean;
-  people: PeopleOption;
+  adults: number;
+  childrenCount: number;
+  portionSize: PortionSize;
+  equipment: EquipmentId[];
   store: StoreName;
   budget: number;
   dietType: DietType;
   hasRestrictions: boolean;
   excludedTags: string[];
+  customExclusions: string[];
   cookedIds: string[];
   onSelectDay: (dayId: string) => void;
   onSelectSlotDish: (dayId: string, slot: MealSlot, dishId: string) => void;
-  onPrepDaysChange: (p: PrepDaysOption) => void;
+  onApplyCookPreset: (cookDays: WeekDayId[], repeatDays: RepeatDaysOption) => void;
   onLunchboxToggle: () => void;
   onOpenSlotRecipe: (dayId: string, slot: MealSlot) => void;
 }
@@ -65,41 +101,90 @@ export default function MenuView({
   mealSlots,
   daySlotDishes,
   items,
-  prepDays,
+  cookDays,
+  repeatDays,
   lunchbox,
   includeVitamins,
-  people,
+  adults,
+  childrenCount,
+  portionSize,
+  equipment,
   store,
   budget,
   dietType,
   hasRestrictions,
   excludedTags,
+  customExclusions,
   cookedIds,
   onSelectDay,
   onSelectSlotDish,
-  onPrepDaysChange,
+  onApplyCookPreset,
   onLunchboxToggle,
   onOpenSlotRecipe,
 }: MenuViewProps) {
-  const effectiveDays = getEffectiveMenuDays(menuDays, prepDays);
+  const effectiveDays = getEffectiveMenuDays(menuDays, cookDays, repeatDays);
+  const matchingPreset = findMatchingCookPreset(cookDays, repeatDays);
   const orderedSlots = getOrderedMealSlots(mealSlots);
-  const peopleCount = getPeopleCount(people);
+  const displayMouths = adults + childrenCount * 0.5;
+  const effectiveEaters = getEffectiveEatersFactor(adults, childrenCount, portionSize);
   const prefsSummary = formatPreferencesSummary(
     dietType,
     hasRestrictions,
-    excludedTags
+    excludedTags,
+    customExclusions
   );
-  const nutrition = estimatePlanNutrition(
+  const safePlan = useMemo(() => {
+    const res: Record<string, Partial<Record<MealSlot, string>>> = {};
+    for (const d of effectiveDays) {
+      res[d.id] = {};
+      const dMap = daySlotDishes[d.id] || {};
+      for (const slot of orderedSlots) {
+        const safe = getSafeSlotRecipeOption(
+          slot,
+          dMap[slot],
+          d.id,
+          dietType,
+          hasRestrictions,
+          excludedTags,
+          budget,
+          effectiveEaters,
+          store,
+          orderedSlots.length,
+          customExclusions,
+          equipment
+        );
+        res[d.id][slot] = safe.id;
+      }
+    }
+    return res;
+  }, [
+    budget,
+    customExclusions,
     daySlotDishes,
+    dietType,
+    effectiveDays,
+    effectiveEaters,
+    equipment,
+    excludedTags,
+    hasRestrictions,
+    orderedSlots,
+    store,
+  ]);
+
+  const nutrition = estimatePlanNutrition(
+    safePlan,
     mealSlots,
-    people,
+    displayMouths,
     includeVitamins,
     hasRestrictions,
     excludedTags,
-    dietType
+    dietType,
+    portionSize
   );
   const activeDay =
     effectiveDays.find((d) => d.id === activeDayId) || effectiveDays[0];
+  const activeFreshness =
+    FRESHNESS_BADGE_MAP[activeDay.freshnessStatus || 'cook'];
 
   // Expand the first selected slot (Breakfast by default when all 3 are selected)
   const [expandedSlot, setExpandedSlot] = useState<MealSlot | null>(
@@ -121,35 +206,31 @@ export default function MenuView({
             Меню на неделю
           </h1>
           <p className="text-[14px] text-[#5F5C55] mt-0.5">
-            Режим: {getPrepLabel(prepDays)} ·{' '}
+            {formatMouthsBreakdown(adults, childrenCount)} ·{' '}
+            {getCookScheduleLabel(cookDays, repeatDays)} ·{' '}
             {orderedSlots.map((s) => MEAL_SLOT_LABELS[s].toLowerCase()).join(', ')}
             {prefsSummary ? ` · ${prefsSummary}` : ''}
           </p>
         </div>
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          {/* Prep cadence segmented control — fits cleanly on all phones */}
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#EAE5DA]">
-            {(
-              [
-                { v: '1', label: 'На день' },
-                { v: '2', label: 'На 2 дня' },
-                { v: '3', label: 'На 3 дня' },
-              ] as { v: PrepDaysOption; label: string }[]
-            ).map((opt) => {
-              const active = prepDays === opt.v;
+          {/* Prep cadence preset control — 4 quick modes */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 rounded-2xl bg-[#EAE5DA]">
+            {COOK_SCHEDULE_PRESETS.map((preset) => {
+              const active = matchingPreset?.id === preset.id;
               return (
                 <button
-                  key={opt.v}
+                  key={preset.id}
                   type="button"
-                  onClick={() => onPrepDaysChange(opt.v)}
-                  className={`min-h-[42px] px-2.5 sm:px-3 rounded-xl text-[13px] font-semibold whitespace-nowrap transition cursor-pointer ${
+                  aria-pressed={active}
+                  onClick={() => onApplyCookPreset(preset.cookDays, preset.repeatDays)}
+                  className={`min-h-[42px] px-2.5 sm:px-3 rounded-xl text-[12px] sm:text-[13px] font-semibold whitespace-nowrap transition cursor-pointer ${
                     active
                       ? 'bg-white text-[#181816] shadow-sm'
                       : 'text-[#5F5C55] hover:text-[#181816]'
                   }`}
                 >
-                  {opt.label}
+                  {preset.shortTitle}
                 </button>
               );
             })}
@@ -157,6 +238,7 @@ export default function MenuView({
 
           <button
             type="button"
+            aria-pressed={lunchbox}
             onClick={onLunchboxToggle}
             className={`min-h-[46px] px-4 rounded-2xl border-2 text-[14px] font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap transition active:scale-[0.98] cursor-pointer ${
               lunchbox
@@ -175,17 +257,17 @@ export default function MenuView({
         <div className="md:col-span-6 space-y-2.5">
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-[13px] font-bold text-[#181816]">
-              Примерно в день на 1 человека
+              Примерно в день на 1 рот
             </span>
             <span className="text-[12px] font-medium text-[#5F5C55] tabular-nums">
-              {orderedSlots.length * 7} из {orderedSlots.length * 7} приёмов · {nutrition.totalWeeklyPortions} порц. на {formatMouths(peopleCount)}
+              {orderedSlots.length * 7} из {orderedSlots.length * 7} приёмов · {nutrition.totalWeeklyPortions} порц. на {formatMouths(displayMouths)}
             </span>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
               <div className="flex items-baseline justify-between text-[12px] tabular-nums">
                 <span className="font-semibold text-[#181816]">Белки</span>
-                <span className="font-bold text-[#D95400]">
+                <span className="font-bold text-[#B64600]">
                   ~{nutrition.avgProteinG} г ({nutrition.proteinPct}%)
                 </span>
               </div>
@@ -211,6 +293,11 @@ export default function MenuView({
               </div>
             </div>
           </div>
+          {nutrition.proteinBoostHint && (
+            <p className="text-[12px] text-[#9A4D00] bg-[#FFF8EB] border border-[#F5D69B] rounded-xl px-3 py-2 leading-snug">
+              {nutrition.proteinBoostHint}
+            </p>
+          )}
         </div>
 
         <div className="md:col-span-6 md:border-l md:border-[#EFECE5] md:pl-4 space-y-1">
@@ -231,22 +318,27 @@ export default function MenuView({
         </div>
       </div>
 
-      {/* Horizontal day switcher */}
+      {/* Horizontal day switcher with freshness icons */}
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
         {effectiveDays.map((d) => {
           const active = d.id === activeDay.id;
+          const badge = FRESHNESS_BADGE_MAP[d.freshnessStatus || 'cook'];
           return (
             <button
               key={d.id}
               type="button"
+              aria-pressed={active}
               onClick={() => onSelectDay(d.id)}
-              className={`min-h-[46px] px-4 rounded-2xl text-[14px] font-semibold whitespace-nowrap shrink-0 border-2 transition cursor-pointer ${
+              className={`min-h-[46px] px-3.5 rounded-2xl text-[14px] font-semibold whitespace-nowrap shrink-0 border-2 inline-flex items-center gap-1.5 transition cursor-pointer ${
                 active
                   ? 'bg-[#181816] border-[#181816] text-white'
                   : 'bg-white border-[#E4DFD4] text-[#5F5C55] hover:text-[#181816]'
               }`}
             >
-              {d.shortDay} · {d.day}
+              <span aria-hidden="true">{badge.icon}</span>
+              <span>
+                {d.shortDay} · {d.day}
+              </span>
             </button>
           );
         })}
@@ -254,33 +346,71 @@ export default function MenuView({
 
       {/* Sequential expandable meal-slot accordions: Завтрак -> Обед -> Ужин */}
       <div className="space-y-3">
-        <div className="flex items-baseline justify-between gap-2 px-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
           <h2 className="font-display text-[20px] sm:text-[22px] font-bold text-[#181816]">
             {activeDay.day}
           </h2>
-          {activeDay.isBatchRepeat && activeDay.repeatFrom && (
-            <span className="text-[13px] font-medium text-[#157A3B]">
-              Можно взять заготовки дня «{activeDay.repeatFrom}»
-            </span>
-          )}
+          <span
+            className={`text-[12px] font-bold px-2.5 py-1 rounded-xl inline-flex items-center gap-1.5 ${activeFreshness.toneClass}`}
+          >
+            <span>{activeFreshness.badge}</span>
+            {activeDay.isBatchRepeat && activeDay.reheatLabel && (
+              <span className="font-semibold">· {activeDay.reheatLabel}</span>
+            )}
+          </span>
         </div>
 
         {orderedSlots.map((slot, slotIdx) => {
-          const chosen = getAnySlotRecipeOption(slot, dayMap[slot], activeDay.id);
+          const chosen = getSafeSlotRecipeOption(
+            slot,
+            dayMap[slot],
+            activeDay.id,
+            dietType,
+            hasRestrictions,
+            excludedTags,
+            budget,
+            effectiveEaters,
+            store,
+            orderedSlots.length,
+            customExclusions,
+            equipment
+          );
+          const donorDish =
+            activeDay.isBatchRepeat && activeDay.donorDayId
+              ? getSafeSlotRecipeOption(
+                  slot,
+                  daySlotDishes[activeDay.donorDayId]?.[slot],
+                  activeDay.donorDayId,
+                  dietType,
+                  hasRestrictions,
+                  excludedTags,
+                  budget,
+                  effectiveEaters,
+                  store,
+                  orderedSlots.length,
+                  customExclusions,
+                  equipment
+                )
+              : null;
           const options = getMatchingDishesForSlot(
             slot,
             dietType,
             hasRestrictions,
             excludedTags,
             budget,
-            people,
+            effectiveEaters,
             store,
-            orderedSlots.length
+            orderedSlots.length,
+            customExclusions,
+            equipment
           ).slice(0, 6);
           const isOpen = expandedSlot === slot;
           const cookKey = `${activeDay.id}:${slot}`;
           const isCooked = cookedIds.includes(cookKey);
           const chosenMatch = getDishBasketMatch(chosen, items);
+          const chosenBatchYield = chosen.batchFriendly
+            ? formatDishPortions(chosen.portions, displayMouths)
+            : null;
 
           return (
             <div
@@ -308,13 +438,18 @@ export default function MenuView({
                     />
                   </div>
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2 text-[13px] font-bold text-[#D95400]">
+                    <div className="flex items-center gap-2 text-[13px] font-bold text-[#B64600] flex-wrap">
                       <span>
                         {slotIdx + 1}. {MEAL_SLOT_LABELS[slot]}
                       </span>
                       <span className="text-[#5F5C55] font-medium inline-flex items-center gap-1 tabular-nums">
                         <Clock className="w-3.5 h-3.5" />
-                        {chosen.time}
+                        {activeDay.isBatchRepeat
+                          ? `разогрев 5 мин · на ${formatMouths(displayMouths)}`
+                          : `${chosen.time} · на ${formatMouths(displayMouths)}`}
+                        {!activeDay.isBatchRepeat && chosenBatchYield
+                          ? ` (впрок: ${chosenBatchYield})`
+                          : ''}
                       </span>
                       {isCooked && (
                         <span className="text-[#157A3B] inline-flex items-center gap-1">
@@ -326,10 +461,26 @@ export default function MenuView({
                     <div className="font-display text-[17px] sm:text-[18px] font-bold text-[#181816] leading-snug truncate mt-0.5">
                       {chosen.dish}
                     </div>
-                    <div className="text-[12px] text-[#5F5C55] mt-0.5">
-                      {chosenMatch.bought > 0
-                        ? `Куплено/дома: ${chosenMatch.bought} из ${chosenMatch.total}`
-                        : `Из вашей корзины: ${chosenMatch.ready} из ${chosenMatch.total}`}
+                    <div className="text-[12px] text-[#5F5C55] mt-0.5 flex flex-wrap items-center gap-x-2">
+                      {activeDay.isBatchRepeat && activeDay.reheatLabel && (
+                        <span
+                          className={`font-semibold ${
+                            activeDay.freshnessStatus === 'frozen'
+                              ? 'text-[#1D4ED8]'
+                              : 'text-[#157A3B]'
+                          }`}
+                        >
+                          {activeFreshness.icon} {activeDay.reheatLabel}
+                          {donorDish && donorDish.id !== chosen.id
+                            ? ` (${donorDish.dish})`
+                            : ''}
+                        </span>
+                      )}
+                      <span>
+                        {chosenMatch.bought > 0
+                          ? `Куплено/дома: ${chosenMatch.bought} из ${chosenMatch.total}`
+                          : `Из вашей корзины: ${chosenMatch.ready} из ${chosenMatch.total}`}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -352,11 +503,27 @@ export default function MenuView({
                     className="overflow-hidden"
                   >
                     <div className="px-4 sm:px-5 pb-5 pt-2 border-t border-[#EFECE5] space-y-4">
+                      {activeDay.isBatchRepeat && activeDay.reheatLabel && (
+                        <div
+                          className={`rounded-2xl px-3.5 py-2.5 text-[13px] font-medium flex items-center justify-between gap-2 ${activeFreshness.toneClass}`}
+                        >
+                          <span>
+                            {activeFreshness.icon} {activeDay.reheatLabel}
+                            {donorDish ? ` — заготовка: «${donorDish.dish}»` : ''}
+                          </span>
+                          <span className="text-[11px] font-bold uppercase tracking-wide shrink-0">
+                            {activeFreshness.short}
+                          </span>
+                        </div>
+                      )}
+
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div className="text-[13px] font-semibold text-[#5F5C55] inline-flex items-center gap-1.5">
                           <ShoppingBasket className="w-4 h-4 text-[#157A3B]" />
                           <span>
-                            Выберите, что приготовить на {MEAL_SLOT_LABELS[slot].toLowerCase()} из купленного
+                            {activeDay.isBatchRepeat
+                              ? `Или замените блюдо на ${MEAL_SLOT_LABELS[slot].toLowerCase()} из купленного`
+                              : `Выберите, что приготовить на ${MEAL_SLOT_LABELS[slot].toLowerCase()} из купленного`}
                           </span>
                         </div>
                         <button
@@ -406,7 +573,7 @@ export default function MenuView({
                                   {opt.dish}
                                 </div>
                                 <div className="text-[12px] text-[#5F5C55] leading-snug">
-                                  {opt.time} · {opt.portions}
+                                  {opt.time} · на {formatMouths(displayMouths)}
                                 </div>
                                 <div
                                   className={`text-[12px] font-semibold pt-0.5 ${
@@ -449,6 +616,7 @@ export default function MenuView({
           {effectiveDays.map((d) => {
             const active = d.id === activeDay.id;
             const dMap = daySlotDishes[d.id] || {};
+            const dayBadge = FRESHNESS_BADGE_MAP[d.freshnessStatus || 'cook'];
             return (
               <button
                 key={d.id}
@@ -466,21 +634,39 @@ export default function MenuView({
               >
                 <div className="text-[13px] font-bold text-[#181816] flex items-center justify-between gap-2">
                   <span>{d.day}</span>
-                  {d.isBatchRepeat && d.repeatFrom && (
-                    <span className="text-[11px] font-medium text-[#157A3B]">
-                      впрок
-                    </span>
-                  )}
+                  <span
+                    className={`text-[11px] font-bold px-2 py-0.5 rounded-lg whitespace-nowrap ${dayBadge.toneClass}`}
+                  >
+                    {dayBadge.badge}
+                  </span>
                 </div>
+                {d.isBatchRepeat && d.reheatLabel && (
+                  <div className="text-[11px] font-medium text-[#5F5C55]">
+                    {d.reheatLabel}
+                  </div>
+                )}
                 <div className="space-y-1">
                   {orderedSlots.map((slot) => {
-                    const rec = getAnySlotRecipeOption(slot, dMap[slot], d.id);
+                    const rec = getSafeSlotRecipeOption(
+                      slot,
+                      dMap[slot],
+                      d.id,
+                      dietType,
+                      hasRestrictions,
+                      excludedTags,
+                      budget,
+                      effectiveEaters,
+                      store,
+                      orderedSlots.length,
+                      customExclusions,
+                      equipment
+                    );
                     return (
                       <div
                         key={slot}
                         className="text-[12px] leading-snug flex items-baseline gap-1.5 min-w-0"
                       >
-                        <span className="font-semibold text-[#D95400] shrink-0">
+                        <span className="font-semibold text-[#B64600] shrink-0">
                           {MEAL_SLOT_LABELS[slot]}:
                         </span>
                         <span className="text-[#5F5C55] truncate">{rec.dish}</span>

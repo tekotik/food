@@ -5,7 +5,10 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Minus, Plus, X } from 'lucide-react';
 import {
   formatRub,
+  formatScaledItemUnit,
+  getBasketPeopleMultiplier,
   type DishSwapOption,
+  type PeopleOption,
   type ShoppingItem,
   type StoreName,
 } from '@/lib/baton-data';
@@ -84,6 +87,7 @@ function SheetShell({ open, title, subtitle, onClose, children }: SheetShellProp
 interface ProductSwapSheetProps {
   item: ShoppingItem | null;
   storeMult: number;
+  people: PeopleOption | number;
   onClose: () => void;
   onApply: (itemId: string, swapIndex: number) => void;
 }
@@ -91,9 +95,14 @@ interface ProductSwapSheetProps {
 export function ProductSwapSheet({
   item,
   storeMult,
+  people,
   onClose,
   onApply,
 }: ProductSwapSheetProps) {
+  const packsFactor =
+    item && typeof item.packsCount === 'number' && item.packsCount >= 1
+      ? item.packsCount
+      : getBasketPeopleMultiplier(people);
   return (
     <SheetShell
       open={Boolean(item)}
@@ -115,12 +124,12 @@ export function ProductSwapSheet({
                   {sw.name}
                 </div>
                 <div className="text-[13px] text-[#5F5C55] mt-0.5">
-                  {sw.unit}
+                  {formatScaledItemUnit(sw.unit, people, item)}
                   {sw.note ? ` · ${sw.note}` : ''}
                 </div>
               </div>
-              <div className="text-[15px] font-bold text-[#D95400] tabular-nums whitespace-nowrap shrink-0">
-                ~{formatRub(sw.price * storeMult)}
+              <div className="text-[15px] font-bold text-[#B64600] tabular-nums whitespace-nowrap shrink-0">
+                ~{formatRub(Math.max(15, Math.round(sw.price * storeMult * packsFactor)))}
               </div>
             </button>
           ))}
@@ -257,7 +266,7 @@ function BudgetSheetForm({
 
       <button
         type="submit"
-        className="w-full min-h-[52px] rounded-2xl bg-[#D95400] hover:bg-[#B64600] text-white text-[16px] font-semibold active:scale-[0.99] transition cursor-pointer"
+        className="w-full min-h-[52px] rounded-2xl bg-[#C44800] hover:bg-[#A63D00] text-white text-[16px] font-semibold active:scale-[0.99] transition cursor-pointer"
       >
         Применить бюджет
       </button>

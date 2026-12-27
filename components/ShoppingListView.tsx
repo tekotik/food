@@ -18,31 +18,44 @@ import {
   PANTRY_OPTIONS,
   STORE_LIST,
   STORE_NOTES,
+  applyEconomySwapsToBudget,
+  formatMouthsBreakdown,
   formatPlusRub,
   formatPreferencesSummary,
   formatRub,
+  formatScaledItemUnit,
   getActualSwapSavings,
+  getCookScheduleLabel,
   getEconomySwapSavings,
+  getEffectiveEatersFactor,
+  getEligibleEconomyDescriptions,
   getItemPriceForStore,
+  resolveEffectiveExclusions,
   type AppView,
   type DietType,
-  type PeopleOption,
-  type PrepDaysOption,
+  type PortionSize,
+  type RepeatDaysOption,
   type ShoppingItem,
   type StoreName,
+  type WeekDayId,
 } from '@/lib/baton-data';
 
 interface ShoppingListViewProps {
   store: StoreName;
   budget: number;
-  people: PeopleOption;
+  adults: number;
+  childrenCount: number;
+  portionSize: PortionSize;
   mealsCount: number;
-  prepDays: PrepDaysOption;
+  cookDays: WeekDayId[];
+  repeatDays: RepeatDaysOption;
   autoAdjustEconomy: boolean;
   includeVitamins: boolean;
   dietType: DietType;
   hasRestrictions: boolean;
   excludedTags: string[];
+  customExclusions: string[];
+  hasCompletedSetup: boolean;
   pantryHome: string[];
   items: ShoppingItem[];
   unlockedAll: boolean;
@@ -65,14 +78,19 @@ type ListFilter = 'all' | 'todo' | 'home';
 export default function ShoppingListView({
   store,
   budget,
-  people,
+  adults,
+  childrenCount,
+  portionSize,
   mealsCount,
-  prepDays,
+  cookDays,
+  repeatDays,
   autoAdjustEconomy,
   includeVitamins,
   dietType,
   hasRestrictions,
   excludedTags,
+  customExclusions,
+  hasCompletedSetup,
   pantryHome,
   items,
   unlockedAll,
@@ -90,10 +108,16 @@ export default function ShoppingListView({
   onNavigate,
 }: ShoppingListViewProps) {
   const [filter, setFilter] = useState<ListFilter>('all');
+  const effectiveEaters = getEffectiveEatersFactor(adults, childrenCount, portionSize);
+  const { tagIds } = resolveEffectiveExclusions(
+    hasRestrictions ? excludedTags : [],
+    customExclusions
+  );
   const prefsSummary = formatPreferencesSummary(
     dietType,
     hasRestrictions,
-    excludedTags
+    excludedTags,
+    customExclusions
   );
 
   const activeItems = useMemo(() => items.filter((i) => !i.inHome), [items]);
@@ -107,30 +131,76 @@ export default function ShoppingListView({
     : 100;
 
   const savedByHome = useMemo(
-    () => homeItems.reduce((sum, i) => sum + getItemPriceForStore(i, store), 0),
-    [homeItems, store]
+    () =>
+      homeItems.reduce(
+        (sum, i) => sum + getItemPriceForStore(i, store, effectiveEaters),
+        0
+      ),
+    [effectiveEaters, homeItems, store]
   );
   const basketTotal = useMemo(
-    () => activeItems.reduce((sum, i) => sum + getItemPriceForStore(i, store), 0),
-    [activeItems, store]
+    () =>
+      activeItems.reduce(
+        (sum, i) => sum + getItemPriceForStore(i, store, effectiveEaters),
+        0
+      ),
+    [activeItems, effectiveEaters, store]
   );
 
   const swapSavings = useMemo(
-    () => getActualSwapSavings(items, store),
-    [items, store]
+    () => getActualSwapSavings(items, store, effectiveEaters),
+    [effectiveEaters, items, store]
   );
-  const economyPotential = useMemo(
-    () => getEconomySwapSavings(store, items),
-    [store, items]
+  const eligibleDescs = useMemo(
+    () =>
+      getEligibleEconomyDescriptions(
+        items,
+        store,
+        effectiveEaters,
+        dietType,
+        tagIds
+      ),
+    [dietType, effectiveEaters, items, store, tagIds]
   );
+  const budgetDiff = budget - basketTotal;
+  const advertisedSavings = useMemo(() => {
+    if (autoAdjustEconomy) {
+      return swapSavings > 0
+        ? swapSavings
+        : getEconomySwapSavings(store, items, effectiveEaters, dietType, tagIds);
+    }
+    if (budgetDiff < 0) {
+      const sim = applyEconomySwapsToBudget(
+        items,
+        budget,
+        store,
+        effectiveEaters,
+        dietType,
+        tagIds
+      );
+      const afterTotal = sim.items
+        .filter((i) => !i.inHome)
+        .reduce((s, i) => s + getItemPriceForStore(i, store, effectiveEaters), 0);
+      return Math.max(0, basketTotal - afterTotal);
+    }
+    return getEconomySwapSavings(store, items, effectiveEaters, dietType, tagIds);
+  }, [
+    autoAdjustEconomy,
+    basketTotal,
+    budget,
+    budgetDiff,
+    dietType,
+    effectiveEaters,
+    items,
+    store,
+    swapSavings,
+    tagIds,
+  ]);
   const earnedSavings = savedByHome + swapSavings;
 
   const adjLow = Math.round(basketTotal * 0.9);
   const adjHigh = Math.round(basketTotal * 1.1);
-  const budgetDiff = budget - basketTotal;
-  void people;
   void mealsCount;
-  void prepDays;
   void includeVitamins;
 
   const visibleDepartments = useMemo(() => {
@@ -141,6 +211,14 @@ export default function ShoppingListView({
       rows: source.filter((i) => i.dept === dept),
     }));
   }, [activeItems, filter]);
+
+  const swapTargetsText =
+    eligibleDescs.length > 0
+      ? eligibleDescs
+          .slice(0, 3)
+          .map((e) => e.label)
+          .join(', ')
+      : '';
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-24 md:pb-16">
@@ -153,13 +231,19 @@ export default function ShoppingListView({
             <div className="text-[13px] font-semibold text-[#181816]">
               Пересчитать под магазин
             </div>
-            <div className="flex flex-wrap gap-1.5">
+            <div
+              role="radiogroup"
+              aria-label="Выбор магазина"
+              className="flex flex-wrap gap-1.5"
+            >
               {STORE_LIST.map((st) => {
                 const active = st === store;
                 return (
                   <button
                     key={st}
                     type="button"
+                    role="radio"
+                    aria-checked={active}
                     onClick={() => onStoreChange(st)}
                     className={`min-h-[40px] pl-2 pr-3 rounded-xl text-[13px] font-semibold border inline-flex items-center gap-1.5 transition cursor-pointer ${
                       active
@@ -192,6 +276,7 @@ export default function ShoppingListView({
                   <button
                     key={name}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => onTogglePantry(name)}
                     className={`min-h-[40px] px-3 rounded-xl text-[13px] font-medium border flex items-center gap-1.5 transition cursor-pointer ${
                       active
@@ -221,7 +306,7 @@ export default function ShoppingListView({
               <button
                 type="button"
                 onClick={onResetChecks}
-                className="min-h-[40px] inline-flex items-center gap-1.5 text-[#D95400] hover:text-[#B64600] font-semibold cursor-pointer"
+                className="min-h-[40px] inline-flex items-center gap-1.5 text-[#B64600] hover:text-[#8A3500] font-semibold cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
                 <span>Снять галочки</span>
@@ -232,13 +317,29 @@ export default function ShoppingListView({
 
         {/* RIGHT COLUMN (first on mobile): Department checklists */}
         <section className="order-1 lg:order-2 lg:col-span-8 space-y-4">
+          {!hasCompletedSetup && (
+            <div className="bg-[#FFF0E5] border border-[#F5CBA7] rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="text-[13px] text-[#5F5C55]">
+                <strong className="text-[#181816]">Пример по умолчанию:</strong>{' '}
+                {store}, {formatRub(budget)} · {formatMouthsBreakdown(adults, childrenCount)}
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('setup')}
+                className="min-h-[38px] px-3.5 rounded-xl bg-[#C44800] hover:bg-[#A63D00] text-white text-[13px] font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Изменить параметры
+              </button>
+            </div>
+          )}
+
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h1 className="font-display text-[24px] sm:text-[28px] font-bold tracking-tight text-[#181816] leading-tight">
                 Список покупок
               </h1>
               <p className="text-[13px] text-[#5F5C55] mt-0.5">
-                Разложен по отделам · сохраняется на телефоне без интернета
+                {formatMouthsBreakdown(adults, childrenCount)} · {getCookScheduleLabel(cookDays, repeatDays)} · по отделам
               </p>
               {prefsSummary && (
                 <p className="text-[13px] font-medium text-[#B64600] mt-1">
@@ -258,8 +359,8 @@ export default function ShoppingListView({
             <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#EAE5DA] sm:w-auto w-full shrink-0">
               {(
                 [
-                  { id: 'all', label: `Все (${activeItems.length})` },
-                  { id: 'todo', label: `Осталось (${activeItems.length - checkedCount})` },
+                  { id: 'all', label: `Всего (${activeItems.length + homeItems.length})` },
+                  { id: 'todo', label: `Осталось купить (${activeItems.length - checkedCount})` },
                   { id: 'home', label: `Дома (${homeItems.length})` },
                 ] as { id: ListFilter; label: string }[]
               ).map((tab) => {
@@ -268,8 +369,9 @@ export default function ShoppingListView({
                   <button
                     key={tab.id}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setFilter(tab.id)}
-                    className={`min-h-[40px] px-3 rounded-xl text-[13px] font-semibold whitespace-nowrap transition cursor-pointer tabular-nums ${
+                    className={`min-h-[40px] px-2.5 rounded-xl text-[12px] sm:text-[13px] font-semibold whitespace-nowrap transition cursor-pointer tabular-nums ${
                       active
                         ? 'bg-white text-[#181816] shadow-sm'
                         : 'text-[#5F5C55] hover:text-[#181816]'
@@ -282,48 +384,69 @@ export default function ShoppingListView({
             </div>
           </div>
 
-          {/* Optional auto-adjust switch inside the shopping list */}
-          <button
-            type="button"
-            role="switch"
-            aria-checked={autoAdjustEconomy}
-            onClick={onAutoAdjustToggle}
-            className={`w-full p-3.5 rounded-2xl border-2 text-left flex items-center justify-between gap-3 transition active:scale-[0.99] cursor-pointer ${
-              autoAdjustEconomy
-                ? 'border-[#157A3B] bg-[#F2FBF5]'
-                : 'border-[#E4DFD4] bg-white hover:border-[#CFC8B8]'
-            }`}
-          >
-            <div className="flex items-start gap-2.5 min-w-0">
-              <SlidersHorizontal
-                className={`w-4 h-4 shrink-0 mt-0.5 ${
-                  autoAdjustEconomy ? 'text-[#157A3B]' : 'text-[#5F5C55]'
-                }`}
-              />
-              <div className="min-w-0">
-                <div className="text-[13px] font-bold text-[#181816] flex items-center gap-1.5 flex-wrap">
-                  <span>Автоподстройка под бюджет</span>
-                  {economyPotential > 0 && (
-                    <span className="text-[#157A3B] font-extrabold tabular-nums">
-                      {formatPlusRub(economyPotential)}
-                    </span>
-                  )}
-                </div>
-                <div className="text-[12px] text-[#5F5C55] leading-snug mt-0.5">
-                  {autoAdjustEconomy
-                    ? 'Вместо мяса и рыбы: курица, субпродукты и сезонные овощи'
-                    : 'Заменить мясо и рыбу на более выгодные позиции'}
-                </div>
-              </div>
-            </div>
-            <span
-              className={`w-11 h-6 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
-                autoAdjustEconomy ? 'bg-[#157A3B] justify-end' : 'bg-[#C9C3B8] justify-start'
+          {/* Optional auto-adjust switch — shown when active OR when real savings > 0 */}
+          {(autoAdjustEconomy || advertisedSavings > 0) && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={autoAdjustEconomy}
+              onClick={onAutoAdjustToggle}
+              className={`w-full p-3.5 rounded-2xl border-2 text-left flex items-center justify-between gap-3 transition active:scale-[0.99] cursor-pointer ${
+                autoAdjustEconomy
+                  ? 'border-[#157A3B] bg-[#F2FBF5]'
+                  : 'border-[#E4DFD4] bg-white hover:border-[#CFC8B8]'
               }`}
             >
-              <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
-            </span>
-          </button>
+              <div className="flex items-start gap-2.5 min-w-0">
+                <SlidersHorizontal
+                  className={`w-4 h-4 shrink-0 mt-0.5 ${
+                    autoAdjustEconomy ? 'text-[#157A3B]' : 'text-[#5F5C55]'
+                  }`}
+                />
+                <div className="min-w-0">
+                  <div className="text-[13px] font-bold text-[#181816] flex items-center gap-1.5 flex-wrap">
+                    <span>Автоподстройка под бюджет</span>
+                    {autoAdjustEconomy ? (
+                      <>
+                        <span className="text-[#157A3B] font-bold">
+                          {advertisedSavings > 0
+                            ? `активна (${formatPlusRub(advertisedSavings)})`
+                            : 'активна'}
+                        </span>
+                        {budgetDiff < 0 && (
+                          <span className="text-[#B42318] font-bold tabular-nums">
+                            · выше бюджета на ~{formatRub(-budgetDiff)}
+                          </span>
+                        )}
+                      </>
+                    ) : (
+                      advertisedSavings > 0 && (
+                        <span className="text-[#157A3B] font-extrabold tabular-nums">
+                          {formatPlusRub(advertisedSavings)}
+                        </span>
+                      )
+                    )}
+                  </div>
+                  <div className="text-[12px] text-[#5F5C55] leading-snug mt-0.5">
+                    {autoAdjustEconomy
+                      ? swapTargetsText
+                        ? `Замены по бюджету: ${swapTargetsText}.`
+                        : 'Применены выгодные замены, лишнее можно отметить «Есть дома».'
+                      : swapTargetsText
+                        ? `Замены: ${swapTargetsText}`
+                        : 'Подобрать более выгодные аналоги под бюджет'}
+                  </div>
+                </div>
+              </div>
+              <span
+                className={`w-11 h-6 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                  autoAdjustEconomy ? 'bg-[#157A3B] justify-end' : 'bg-[#C9C3B8] justify-start'
+                }`}
+              >
+                <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
+              </span>
+            </button>
+          )}
 
           {filter !== 'home' && visibleDepartments.length > 0 && (
             <div className="space-y-4">
@@ -343,7 +466,7 @@ export default function ShoppingListView({
 
                   <div className="divide-y divide-[#EFECE5]">
                     {rows.map((item) => {
-                      const price = getItemPriceForStore(item, store);
+                      const price = getItemPriceForStore(item, store, effectiveEaters);
                       return (
                         <div key={item.id} className="py-3.5 first:pt-2.5 last:pb-1">
                           <div className="flex items-start gap-3">
@@ -389,7 +512,7 @@ export default function ShoppingListView({
                                 </span>
                               </div>
                               <div className="text-[13px] text-[#5F5C55] mt-0.5 leading-snug">
-                                {item.unit} · {item.usage}
+                                {formatScaledItemUnit(item.unit, effectiveEaters, item)} · {item.usage}
                               </div>
 
                               {!item.checked && (
@@ -468,7 +591,7 @@ export default function ShoppingListView({
                       className="py-2.5 flex items-center justify-between gap-3"
                     >
                       <span className="text-[15px] text-[#5F5C55] line-through min-w-0 truncate">
-                        {item.name} ({item.unit})
+                        {item.name} ({formatScaledItemUnit(item.unit, effectiveEaters, item)})
                       </span>
                       <button
                         type="button"
@@ -521,7 +644,7 @@ export default function ShoppingListView({
             <span className={budgetDiff >= 0 ? 'text-[#8CE0A7] font-semibold' : 'text-[#FCA5A5] font-semibold'}>
               {budgetDiff >= 0
                 ? `в бюджете (${formatRub(budget)})`
-                : `выше бюджета на ~${formatRub(-budgetDiff)}`}
+                : `не укладывается в бюджет (${formatRub(budget)}) · выше на ~${formatRub(-budgetDiff)}`}
             </span>
           </div>
           <div className="text-[12px] text-white/60 mt-1">

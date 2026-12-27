@@ -1,19 +1,30 @@
 import {
+  DEFAULT_COOK_DAYS,
+  DEFAULT_REPEAT_DAYS,
   INITIAL_SHOPPING_ITEMS,
   SLOT_RECIPE_OPTIONS,
   STORE_MULTIPLIERS,
   VITAMIN_ITEMS,
+  applyEconomyMode,
+  applyEconomySwapsToBudget,
   filterVitaminItemsByPrefs,
+  getItemPriceForStore,
   getMealsMultiplier,
   getOrderedMealSlots,
   getPeopleCount,
+  normalizeCookDays,
+  resolveEffectiveExclusions,
   type DietType,
+  type EquipmentId,
   type MealSlot,
   type PeopleOption,
+  type PortionSize,
   type PrepDaysOption,
+  type RepeatDaysOption,
   type ShoppingItem,
   type SlotRecipeOption,
   type StoreName,
+  type WeekDayId,
 } from '@/lib/baton-data';
 
 export interface RussianSwipeDish extends SlotRecipeOption {
@@ -21,6 +32,8 @@ export interface RussianSwipeDish extends SlotRecipeOption {
   diets: DietType[];
   /** Allergen & dislike tag IDs present in this dish (matches ALL_EXCLUSION_OPTIONS.id) */
   tags: string[];
+  /** Valid sets of required kitchen equipment; empty = no heated appliance needed */
+  equipmentSets: EquipmentId[][];
   /** Approximate ingredient cost for 2 mouths in Pyaterochka (rubles per cooked batch) */
   priceForTwo: number;
   /** Great for cooking ahead for 2–3 days */
@@ -54,12 +67,12 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       image: '/images/hero-baton-table.jpg',
       note: 'Домашняя классика на завтрак — нежные, румяные и очень сытные.',
       leftover: 'Вкусные даже остывшими — можно взять с собой',
-      requiredItemIds: ['eggs', 'sourcream', 'bread'],
+      requiredItemIds: ['ext_tvorog', 'eggs', 'sourcream'],
       ingredients: [
-        { name: 'Творог 5–9%', amountBase: '350 г' },
-        { name: 'Яйцо куриное С1', amountBase: '1 шт' },
-        { name: 'Мука пшеничная', amountBase: '2 ст. л.' },
-        { name: 'Сметана 15%', amountBase: '2 ст. л.' },
+        { itemId: 'ext_tvorog', name: 'Творог 5–9%', amountBase: '350 г' },
+        { itemId: 'eggs', name: 'Яйцо куриное С1', amountBase: '1 шт' },
+        { isPantry: true, name: 'Мука пшеничная', amountBase: '2 ст. л.' },
+        { itemId: 'sourcream', name: 'Сметана 15%', amountBase: '2 ст. л.' },
       ],
       steps: [
         'Разомните творог вилкой с яйцом, щепоткой соли и ложкой муки.',
@@ -69,6 +82,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore', 'pescatarian', 'vegetarian'],
       tags: ['lactose', 'eggs', 'gluten'],
+      equipmentSets: [['stove'], ['grill_pan']],
       priceForTwo: 185,
       batchFriendly: true,
       categoryLabel: 'Классика утра',
@@ -83,20 +97,21 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       portions: '2 порции',
       image: '/images/hero-baton-table.jpg',
       note: 'Бюджетный тёплый завтрак за 10 минут — заряжает энергией до обеда.',
-      requiredItemIds: ['buckwheat'],
+      requiredItemIds: ['ext_oats', 'ext_apples'],
       ingredients: [
-        { name: 'Хлопья овсяные (геркулес)', amountBase: '120 г' },
-        { name: 'Вода или молоко', amountBase: '400 мл' },
-        { name: 'Яблоко свежее', amountBase: '1 шт' },
-        { name: 'Корица и щепотка соли', amountBase: 'по вкусу' },
+        { itemId: 'ext_oats', name: 'Хлопья овсяные (геркулес)', amountBase: '120 г' },
+        { isPantry: true, name: 'Вода', amountBase: '400 мл' },
+        { itemId: 'ext_apples', name: 'Яблоко свежее', amountBase: '1 шт' },
+        { isPantry: true, name: 'Корица и щепотка соли', amountBase: 'по вкусу' },
       ],
       steps: [
-        'Вскипятите воду или молоко, всыпьте овсяные хлопья и щепотку соли.',
+        'Вскипятите воду, всыпьте овсяные хлопья и щепотку соли.',
         'Варите на тихом огне 6–7 минут, периодически помешивая.',
         'Нарежьте яблоко кубиками и вмешайте в готовую кашу вместе с корицей.',
       ],
       diets: ['omnivore', 'pescatarian', 'vegetarian', 'vegan'],
       tags: [],
+      equipmentSets: [['stove'], ['multicooker'], ['microwave']],
       priceForTwo: 75,
       batchFriendly: false,
       categoryLabel: 'Экономно и тепло',
@@ -111,12 +126,12 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       portions: '2 порции',
       image: '/images/hero-baton-table.jpg',
       note: 'Быстрый тёплый завтрак из базовых продуктов — сытно до самого обеда.',
-      requiredItemIds: ['eggs', 'bread', 'dill'],
+      requiredItemIds: ['eggs', 'bread', 'sourcream', 'dill'],
       ingredients: [
-        { name: 'Яйца куриные С1', amountBase: '4 шт' },
-        { name: 'Батон нарезной', amountBase: '4 ломтика' },
-        { name: 'Сметана 15%', amountBase: '1 ст. л.' },
-        { name: 'Укроп свежий', amountBase: '2 веточки' },
+        { itemId: 'eggs', name: 'Яйца куриные С1', amountBase: '4 шт' },
+        { itemId: 'bread', name: 'Батон нарезной', amountBase: '4 ломтика' },
+        { itemId: 'sourcream', name: 'Сметана 15%', amountBase: '1 ст. л.' },
+        { itemId: 'dill', name: 'Укроп свежий', amountBase: '2 веточки' },
       ],
       steps: [
         'Подсушите ломтики батона на сухой сковороде по 1 минуте с каждой стороны.',
@@ -126,6 +141,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore', 'pescatarian', 'vegetarian'],
       tags: ['eggs', 'gluten', 'lactose'],
+      equipmentSets: [['stove']],
       priceForTwo: 95,
       batchFriendly: false,
       categoryLabel: 'За 10 минут',
@@ -140,12 +156,12 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       portions: '2 порции',
       image: '/images/dish-cutlets-buckwheat.jpg',
       note: 'Удобно использовать гречку, сваренную с вечера.',
-      requiredItemIds: ['buckwheat', 'eggs', 'sourcream'],
+      requiredItemIds: ['buckwheat', 'eggs', 'sourcream', 'dill'],
       ingredients: [
-        { name: 'Гречка ядрица', amountBase: '120 г' },
-        { name: 'Яйца куриные С1', amountBase: '2 шт' },
-        { name: 'Сметана 15%', amountBase: '2 ст. л.' },
-        { name: 'Укроп свежий', amountBase: '2 веточки' },
+        { itemId: 'buckwheat', name: 'Гречка ядрица', amountBase: '120 г' },
+        { itemId: 'eggs', name: 'Яйца куриные С1', amountBase: '2 шт' },
+        { itemId: 'sourcream', name: 'Сметана 15%', amountBase: '2 ст. л.' },
+        { itemId: 'dill', name: 'Укроп свежий', amountBase: '2 веточки' },
       ],
       steps: [
         'Отварите гречку в воде 1:2 на тихом огне 15 минут (или разогрейте вчерашнюю).',
@@ -154,6 +170,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore', 'pescatarian', 'vegetarian'],
       tags: ['eggs', 'lactose'],
+      equipmentSets: [['stove'], ['multicooker']],
       priceForTwo: 85,
       batchFriendly: true,
       categoryLabel: 'Впрок и сытно',
@@ -170,10 +187,10 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       note: 'Лёгкий и яркий завтрак без глютена.',
       requiredItemIds: ['eggs', 'cucumber_tomato', 'dill'],
       ingredients: [
-        { name: 'Яйца куриные С1', amountBase: '4 шт' },
-        { name: 'Помидоры черри', amountBase: '120 г' },
-        { name: 'Укроп и петрушка', amountBase: '2 веточки' },
-        { name: 'Растительное масло', amountBase: '1 ч. л.' },
+        { itemId: 'eggs', name: 'Яйца куриные С1', amountBase: '4 шт' },
+        { itemId: 'cucumber_tomato', name: 'Помидоры черри', amountBase: '120 г' },
+        { itemId: 'dill', name: 'Укроп и петрушка', amountBase: '2 веточки' },
+        { isPantry: true, name: 'Растительное масло', amountBase: '1 ч. л.' },
       ],
       steps: [
         'Нарежьте помидоры половинками и слегка прогрейте на сковороде 2 минуты.',
@@ -182,6 +199,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore', 'pescatarian', 'vegetarian'],
       tags: ['eggs'],
+      equipmentSets: [['stove'], ['microwave']],
       priceForTwo: 130,
       batchFriendly: false,
       categoryLabel: 'Без глютена',
@@ -199,10 +217,10 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       leftover: 'Удобно взять с собой в контейнере',
       requiredItemIds: ['buckwheat', 'onion_carrot', 'dill'],
       ingredients: [
-        { name: 'Гречка ядрица', amountBase: '150 г' },
-        { name: 'Лук репчатый', amountBase: '1 шт' },
-        { name: 'Растительное масло', amountBase: '1 ст. л.' },
-        { name: 'Укроп свежий', amountBase: '2 веточки' },
+        { itemId: 'buckwheat', name: 'Гречка ядрица', amountBase: '150 г' },
+        { itemId: 'onion_carrot', name: 'Лук репчатый', amountBase: '1 шт' },
+        { isPantry: true, name: 'Растительное масло', amountBase: '1 ст. л.' },
+        { itemId: 'dill', name: 'Укроп свежий', amountBase: '2 веточки' },
       ],
       steps: [
         'Отварите гречку 1:2 с щепоткой соли под крышкой 15 минут.',
@@ -211,6 +229,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore', 'pescatarian', 'vegetarian', 'vegan'],
       tags: ['onion'],
+      equipmentSets: [['stove'], ['multicooker']],
       priceForTwo: 65,
       batchFriendly: true,
       categoryLabel: 'Растительный · бюджет',
@@ -225,12 +244,12 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       portions: '2 порции',
       image: '/images/dish-lunchbox-prep.jpg',
       note: 'Удобно съесть дома или завернуть в дорогу.',
-      requiredItemIds: ['bread', 'eggs', 'cucumber_tomato'],
+      requiredItemIds: ['bread', 'eggs', 'cucumber_tomato', 'dill'],
       ingredients: [
-        { name: 'Батон или ржаной хлеб', amountBase: '4 ломтика' },
-        { name: 'Яйца куриные С1', amountBase: '3 шт' },
-        { name: 'Огурцы и черри', amountBase: '150 г' },
-        { name: 'Зелень', amountBase: '2 веточки' },
+        { itemId: 'bread', name: 'Батон или ржаной хлеб', amountBase: '4 ломтика' },
+        { itemId: 'eggs', name: 'Яйца куриные С1', amountBase: '3 шт' },
+        { itemId: 'cucumber_tomato', name: 'Огурцы и черри', amountBase: '150 г' },
+        { itemId: 'dill', name: 'Зелень', amountBase: '2 веточки' },
       ],
       steps: [
         'Поджарьте хлеб на сухой сковороде до лёгкого хруста.',
@@ -239,6 +258,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore', 'pescatarian', 'vegetarian'],
       tags: ['eggs', 'gluten'],
+      equipmentSets: [['stove'], ['grill_pan']],
       priceForTwo: 120,
       batchFriendly: false,
       categoryLabel: 'Можно с собой',
@@ -253,12 +273,12 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       portions: '2–3 порции',
       image: '/images/hero-baton-table.jpg',
       note: 'Простая нежная каша без молока и глютена.',
-      requiredItemIds: [],
+      requiredItemIds: ['ext_rice', 'ext_apples'],
       ingredients: [
-        { name: 'Рис круглозёрный', amountBase: '130 г' },
-        { name: 'Вода', amountBase: '450 мл' },
-        { name: 'Яблоко или груша', amountBase: '1 шт' },
-        { name: 'Щепотка соли', amountBase: 'по вкусу' },
+        { itemId: 'ext_rice', name: 'Рис круглозёрный', amountBase: '130 г' },
+        { isPantry: true, name: 'Вода', amountBase: '450 мл' },
+        { itemId: 'ext_apples', name: 'Яблоко или груша', amountBase: '1 шт' },
+        { isPantry: true, name: 'Щепотка соли', amountBase: 'по вкусу' },
       ],
       steps: [
         'Промойте рис и залейте водой, доведите до кипения.',
@@ -267,6 +287,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore', 'pescatarian', 'vegetarian', 'vegan'],
       tags: [],
+      equipmentSets: [['stove'], ['multicooker']],
       priceForTwo: 70,
       batchFriendly: true,
       categoryLabel: 'Без глютена и лактозы',
@@ -281,12 +302,12 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       portions: '2 порции',
       image: '/images/dish-lunchbox-prep.jpg',
       note: 'Моментальный завтрак без плиты — подходит и для ссобойки.',
-      requiredItemIds: ['cucumber_tomato', 'dill'],
+      requiredItemIds: ['ext_crisps', 'ext_hummus', 'cucumber_tomato', 'dill'],
       ingredients: [
-        { name: 'Хлебцы гречневые', amountBase: '6 шт' },
-        { name: 'Хумус или паштет из нута', amountBase: '100 г' },
-        { name: 'Огурец свежий', amountBase: '1 шт' },
-        { name: 'Укроп', amountBase: '2 веточки' },
+        { itemId: 'ext_crisps', name: 'Хлебцы гречневые', amountBase: '6 шт' },
+        { itemId: 'ext_hummus', name: 'Хумус или паштет из нута', amountBase: '100 г' },
+        { itemId: 'cucumber_tomato', name: 'Огурец свежий', amountBase: '1 шт' },
+        { itemId: 'dill', name: 'Укроп', amountBase: '2 веточки' },
       ],
       steps: [
         'Намажьте хлебцы хумусом.',
@@ -294,6 +315,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore', 'pescatarian', 'vegetarian', 'vegan'],
       tags: ['sesame'],
+      equipmentSets: [],
       priceForTwo: 145,
       batchFriendly: false,
       categoryLabel: 'За 5 минут',
@@ -314,11 +336,11 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       leftover: 'Удобно налить в термос или взять с собой',
       requiredItemIds: ['chicken', 'cabbage', 'potato', 'onion_carrot', 'bread'],
       ingredients: [
-        { name: 'Филе куриной грудки', amountBase: '350 г' },
-        { name: 'Капуста белокочанная', amountBase: '400 г' },
-        { name: 'Картофель', amountBase: '4 шт' },
-        { name: 'Лук и морковь', amountBase: '1 шт + 1 шт' },
-        { name: 'Ржаной хлеб', amountBase: '4 ломтика' },
+        { itemId: 'chicken', name: 'Филе куриной грудки', amountBase: '350 г' },
+        { itemId: 'cabbage', name: 'Капуста белокочанная', amountBase: '400 г' },
+        { itemId: 'potato', name: 'Картофель', amountBase: '4 шт' },
+        { itemId: 'onion_carrot', name: 'Лук и морковь', amountBase: '1 шт + 1 шт' },
+        { itemId: 'bread', name: 'Ржаной хлеб', amountBase: '4 ломтика' },
       ],
       steps: [
         'Залейте курицу 2 л холодной воды, доведите до кипения, снимите пену и варите 15 минут.',
@@ -328,6 +350,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore'],
       tags: ['onion', 'gluten'],
+      equipmentSets: [['stove'], ['multicooker']],
       priceForTwo: 240,
       batchFriendly: true,
       categoryLabel: 'Суп на 2–3 дня',
@@ -343,13 +366,13 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       image: '/images/dish-soup-cabbage.jpg',
       note: 'Любимый русский суп впрок — экономит и время, и деньги на обедах.',
       leftover: 'Отлично стоит 3 дня в холодильнике',
-      requiredItemIds: ['cabbage', 'potato', 'onion_carrot', 'sourcream'],
+      requiredItemIds: ['ext_beet', 'cabbage', 'potato', 'onion_carrot', 'sourcream'],
       ingredients: [
-        { name: 'Свёкла свежая', amountBase: '2 шт' },
-        { name: 'Капуста белокочанная', amountBase: '350 г' },
-        { name: 'Картофель', amountBase: '4 шт' },
-        { name: 'Морковь и лук', amountBase: '1 шт + 1 шт' },
-        { name: 'Сметана 15%', amountBase: '2 ст. л.' },
+        { itemId: 'ext_beet', name: 'Свёкла свежая', amountBase: '2 шт' },
+        { itemId: 'cabbage', name: 'Капуста белокочанная', amountBase: '350 г' },
+        { itemId: 'potato', name: 'Картофель', amountBase: '4 шт' },
+        { itemId: 'onion_carrot', name: 'Морковь и лук', amountBase: '1 шт + 1 шт' },
+        { itemId: 'sourcream', name: 'Сметана 15%', amountBase: '2 ст. л.' },
       ],
       steps: [
         'Отварите нарезанный картофель и капусту в подсоленной воде 12 минут.',
@@ -359,6 +382,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore', 'pescatarian', 'vegetarian'],
       tags: ['onion', 'lactose'],
+      equipmentSets: [['stove'], ['multicooker']],
       priceForTwo: 195,
       batchFriendly: true,
       categoryLabel: 'Суп впрок',
@@ -374,12 +398,12 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       image: '/images/dish-soup-cabbage.jpg',
       note: 'Очень сытный и бюджетный суп — много белка без мяса.',
       leftover: 'На 2–3 сытных обеда без доплаты',
-      requiredItemIds: ['potato', 'onion_carrot', 'dill'],
+      requiredItemIds: ['ext_peas', 'potato', 'onion_carrot', 'dill'],
       ingredients: [
-        { name: 'Горох колотый жёлтый', amountBase: '250 г' },
-        { name: 'Картофель', amountBase: '4 шт' },
-        { name: 'Морковь', amountBase: '1 шт' },
-        { name: 'Укроп свежий', amountBase: '2 веточки' },
+        { itemId: 'ext_peas', name: 'Горох колотый жёлтый', amountBase: '250 г' },
+        { itemId: 'potato', name: 'Картофель', amountBase: '4 шт' },
+        { itemId: 'onion_carrot', name: 'Морковь', amountBase: '1 шт' },
+        { itemId: 'dill', name: 'Укроп свежий', amountBase: '2 веточки' },
       ],
       steps: [
         'Промойте горох, залейте 2 л воды и варите 25 минут до мягкости.',
@@ -388,6 +412,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore', 'pescatarian', 'vegetarian', 'vegan'],
       tags: [],
+      equipmentSets: [['stove'], ['multicooker']],
       priceForTwo: 120,
       batchFriendly: true,
       categoryLabel: 'Супервыгодно',
@@ -405,10 +430,10 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       leftover: 'Быстро разогревается на следующий обед',
       requiredItemIds: ['fish', 'potato', 'onion_carrot', 'dill'],
       ingredients: [
-        { name: 'Филе минтая', amountBase: '400 г' },
-        { name: 'Картофель', amountBase: '4 шт' },
-        { name: 'Морковь', amountBase: '1 шт' },
-        { name: 'Укроп свежий', amountBase: '3 веточки' },
+        { itemId: 'fish', name: 'Филе минтая', amountBase: '400 г' },
+        { itemId: 'potato', name: 'Картофель', amountBase: '4 шт' },
+        { itemId: 'onion_carrot', name: 'Морковь', amountBase: '1 шт' },
+        { itemId: 'dill', name: 'Укроп свежий', amountBase: '3 веточки' },
       ],
       steps: [
         'Отварите нарезанный картофель и морковь в 1,8 л подсоленной воды 12 минут.',
@@ -417,6 +442,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore', 'pescatarian'],
       tags: ['fish'],
+      equipmentSets: [['stove'], ['multicooker']],
       priceForTwo: 225,
       batchFriendly: true,
       categoryLabel: 'Рыбный суп',
@@ -431,12 +457,12 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       portions: '4–5 порций',
       image: '/images/dish-soup-cabbage.jpg',
       note: 'Быстрый растительный суп с нежным вкусом — без глютена и лактозы.',
-      requiredItemIds: ['onion_carrot', 'potato'],
+      requiredItemIds: ['ext_lentils', 'onion_carrot', 'potato'],
       ingredients: [
-        { name: 'Чечевица красная', amountBase: '220 г' },
-        { name: 'Морковь', amountBase: '1 шт' },
-        { name: 'Картофель', amountBase: '2 шт' },
-        { name: 'Растительное масло', amountBase: '1 ст. л.' },
+        { itemId: 'ext_lentils', name: 'Чечевица красная', amountBase: '220 г' },
+        { itemId: 'onion_carrot', name: 'Морковь', amountBase: '1 шт' },
+        { itemId: 'potato', name: 'Картофель', amountBase: '2 шт' },
+        { isPantry: true, name: 'Растительное масло', amountBase: '1 ст. л.' },
       ],
       steps: [
         'Промойте чечевицу, добавьте кубики картофеля и моркови, залейте водой.',
@@ -445,6 +471,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore', 'pescatarian', 'vegetarian', 'vegan'],
       tags: [],
+      equipmentSets: [['stove'], ['multicooker']],
       priceForTwo: 145,
       batchFriendly: true,
       categoryLabel: 'Растительный · 25 мин',
@@ -462,10 +489,10 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       leftover: 'Отлично на ссобойку завтра',
       requiredItemIds: ['chicken', 'pasta', 'onion_carrot', 'sourcream'],
       ingredients: [
-        { name: 'Филе куриной грудки', amountBase: '400 г' },
-        { name: 'Макароны перья', amountBase: '280 г' },
-        { name: 'Лук репчатый', amountBase: '1 шт' },
-        { name: 'Сметана 15%', amountBase: '3 ст. л.' },
+        { itemId: 'chicken', name: 'Филе куриной грудки', amountBase: '400 г' },
+        { itemId: 'pasta', name: 'Макароны перья', amountBase: '280 г' },
+        { itemId: 'onion_carrot', name: 'Лук репчатый', amountBase: '1 шт' },
+        { itemId: 'sourcream', name: 'Сметана 15%', amountBase: '3 ст. л.' },
       ],
       steps: [
         'Отварите перья в подсоленной воде, оставив полкружки воды от варки.',
@@ -474,6 +501,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore'],
       tags: ['gluten', 'lactose', 'onion'],
+      equipmentSets: [['stove']],
       priceForTwo: 255,
       batchFriendly: true,
       categoryLabel: 'Хит на 20 мин',
@@ -491,10 +519,11 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       leftover: 'Разогревается за 2 минуты — идеально впрок',
       requiredItemIds: ['cabbage', 'potato', 'onion_carrot', 'dill'],
       ingredients: [
-        { name: 'Капуста белокочанная', amountBase: '600 г' },
-        { name: 'Картофель', amountBase: '400 г' },
-        { name: 'Морковь', amountBase: '1 шт' },
-        { name: 'Растительное масло', amountBase: '2 ст. л.' },
+        { itemId: 'cabbage', name: 'Капуста белокочанная', amountBase: '600 г' },
+        { itemId: 'potato', name: 'Картофель', amountBase: '400 г' },
+        { itemId: 'onion_carrot', name: 'Морковь', amountBase: '1 шт' },
+        { itemId: 'dill', name: 'Укроп свежий', amountBase: '2 веточки' },
+        { isPantry: true, name: 'Растительное масло', amountBase: '2 ст. л.' },
       ],
       steps: [
         'Нашинкуйте капусту, натрите морковь и нарежьте картофель кубиками.',
@@ -503,6 +532,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore', 'pescatarian', 'vegetarian', 'vegan'],
       tags: [],
+      equipmentSets: [['stove'], ['multicooker']],
       priceForTwo: 110,
       batchFriendly: true,
       categoryLabel: 'Впрок · бюджет',
@@ -518,12 +548,12 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       image: '/images/dish-cutlets-buckwheat.jpg',
       note: 'Сытно, полезно и заметно дешевле филе — выручает при скромном бюджете.',
       leftover: 'Отлично хранится 2 дня',
-      requiredItemIds: ['buckwheat', 'onion_carrot'],
+      requiredItemIds: ['ext_liver', 'buckwheat', 'onion_carrot', 'sourcream'],
       ingredients: [
-        { name: 'Печень куриная', amountBase: '450 г' },
-        { name: 'Гречка ядрица', amountBase: '220 г' },
-        { name: 'Лук репчатый', amountBase: '1 шт' },
-        { name: 'Сметана 15%', amountBase: '2 ст. л.' },
+        { itemId: 'ext_liver', name: 'Печень куриная', amountBase: '450 г' },
+        { itemId: 'buckwheat', name: 'Гречка ядрица', amountBase: '220 г' },
+        { itemId: 'onion_carrot', name: 'Лук репчатый', amountBase: '1 шт' },
+        { itemId: 'sourcream', name: 'Сметана 15%', amountBase: '2 ст. л.' },
       ],
       steps: [
         'Отварите гречку 1:2 на тихом огне 15 минут.',
@@ -532,6 +562,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore'],
       tags: ['onion', 'lactose'],
+      equipmentSets: [['stove'], ['multicooker']],
       priceForTwo: 185,
       batchFriendly: true,
       categoryLabel: 'Максимум пользы',
@@ -548,10 +579,10 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       note: 'Один противень — минимум мытья посуды и обед на два дня.',
       requiredItemIds: ['chicken', 'potato', 'cucumber_tomato', 'dill'],
       ingredients: [
-        { name: 'Филе куриное', amountBase: '450 г' },
-        { name: 'Картофель', amountBase: '600 г' },
-        { name: 'Огурцы и черри', amountBase: '250 г' },
-        { name: 'Укроп', amountBase: '2 веточки' },
+        { itemId: 'chicken', name: 'Филе куриное', amountBase: '450 г' },
+        { itemId: 'potato', name: 'Картофель', amountBase: '600 г' },
+        { itemId: 'cucumber_tomato', name: 'Огурцы и черри', amountBase: '250 г' },
+        { itemId: 'dill', name: 'Укроп', amountBase: '2 веточки' },
       ],
       steps: [
         'Нарежьте картофель дольками, сбрызните маслом, посолите и запекайте 15 минут (190 °C).',
@@ -560,9 +591,10 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore'],
       tags: [],
+      equipmentSets: [['oven'], ['airfryer']],
       priceForTwo: 265,
       batchFriendly: true,
-      categoryLabel: 'Без глютена',
+      categoryLabel: 'Без глютена · духовка',
       proteinG: 34,
       carbsG: 48,
     },
@@ -576,10 +608,10 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       note: 'Лёгкий и очень дешёвый русский суп — выручает в любой день.',
       requiredItemIds: ['cabbage', 'potato', 'onion_carrot', 'dill'],
       ingredients: [
-        { name: 'Капуста белокочанная', amountBase: '500 г' },
-        { name: 'Картофель', amountBase: '4 шт' },
-        { name: 'Морковь', amountBase: '1 шт' },
-        { name: 'Укроп и лавровый лист', amountBase: 'по вкусу' },
+        { itemId: 'cabbage', name: 'Капуста белокочанная', amountBase: '500 г' },
+        { itemId: 'potato', name: 'Картофель', amountBase: '4 шт' },
+        { itemId: 'onion_carrot', name: 'Морковь', amountBase: '1 шт' },
+        { itemId: 'dill', name: 'Укроп и петрушка', amountBase: '2 веточки' },
       ],
       steps: [
         'Вскипятите 2 л воды, добавьте кубики картофеля и варите 10 минут.',
@@ -588,6 +620,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore', 'pescatarian', 'vegetarian', 'vegan'],
       tags: [],
+      equipmentSets: [['stove'], ['multicooker']],
       priceForTwo: 95,
       batchFriendly: true,
       categoryLabel: 'Суп · ультрабюджет',
@@ -608,11 +641,11 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       leftover: '2 котлеты и гречка — в контейнер на завтра',
       requiredItemIds: ['mince', 'buckwheat', 'eggs', 'onion_carrot', 'cucumber_tomato'],
       ingredients: [
-        { name: 'Фарш домашний', amountBase: '400 г' },
-        { name: 'Гречка ядрица', amountBase: '200 г' },
-        { name: 'Яйцо куриное', amountBase: '1 шт' },
-        { name: 'Лук репчатый', amountBase: '1 шт' },
-        { name: 'Огурцы и черри', amountBase: '250 г' },
+        { itemId: 'mince', name: 'Фарш домашний', amountBase: '400 г' },
+        { itemId: 'buckwheat', name: 'Гречка ядрица', amountBase: '200 г' },
+        { itemId: 'eggs', name: 'Яйцо куриное', amountBase: '1 шт' },
+        { itemId: 'onion_carrot', name: 'Лук репчатый', amountBase: '1 шт' },
+        { itemId: 'cucumber_tomato', name: 'Огурцы и черри', amountBase: '250 г' },
       ],
       steps: [
         'Промойте гречку, залейте водой 1:2, посолите и варите 15 минут.',
@@ -622,6 +655,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore'],
       tags: ['pork', 'red_meat', 'eggs', 'onion'],
+      equipmentSets: [['stove']],
       priceForTwo: 295,
       batchFriendly: true,
       categoryLabel: 'Хит на 2 дня',
@@ -639,10 +673,10 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       leftover: 'Легко брать на работу в контейнере',
       requiredItemIds: ['chicken', 'potato', 'cucumber_tomato', 'dill'],
       ingredients: [
-        { name: 'Фарш из курицы', amountBase: '450 г' },
-        { name: 'Картофель', amountBase: '600 г' },
-        { name: 'Огурец свежий', amountBase: '2 шт' },
-        { name: 'Укроп', amountBase: '2 веточки' },
+        { itemId: 'chicken', name: 'Фарш из курицы', amountBase: '450 г' },
+        { itemId: 'potato', name: 'Картофель', amountBase: '600 г' },
+        { itemId: 'cucumber_tomato', name: 'Огурец свежий', amountBase: '2 шт' },
+        { itemId: 'dill', name: 'Укроп', amountBase: '2 веточки' },
       ],
       steps: [
         'Отварите картофель до мягкости и разомните с ложкой отвара.',
@@ -651,6 +685,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore'],
       tags: [],
+      equipmentSets: [['stove'], ['steamer']],
       priceForTwo: 245,
       batchFriendly: true,
       categoryLabel: 'Без свинины',
@@ -666,12 +701,11 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       image: '/images/dish-lunchbox-prep.jpg',
       note: 'Одна кастрюля на 2–3 ужина — ароматный и очень выгодный вариант.',
       leftover: 'На следующий день становится ещё рассыпчатее',
-      requiredItemIds: ['chicken', 'onion_carrot'],
+      requiredItemIds: ['chicken', 'ext_rice', 'onion_carrot'],
       ingredients: [
-        { name: 'Курица (бедро или филе)', amountBase: '500 г' },
-        { name: 'Рис длиннозёрный', amountBase: '300 г' },
-        { name: 'Морковь', amountBase: '2 шт' },
-        { name: 'Лук репчатый', amountBase: '1 шт' },
+        { itemId: 'chicken', name: 'Курица (бедро или филе)', amountBase: '500 г' },
+        { itemId: 'ext_rice', name: 'Рис длиннозёрный', amountBase: '300 г' },
+        { itemId: 'onion_carrot', name: 'Морковь и лук', amountBase: '3 шт' },
       ],
       steps: [
         'Обжарьте кусочки курицы с морковью соломкой и луком 10 минут.',
@@ -680,6 +714,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore'],
       tags: ['onion'],
+      equipmentSets: [['stove'], ['multicooker']],
       priceForTwo: 240,
       batchFriendly: true,
       categoryLabel: 'Впрок на 3 дня',
@@ -697,10 +732,10 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       leftover: 'Хорошо переносится в контейнере',
       requiredItemIds: ['fish', 'potato', 'dill'],
       ingredients: [
-        { name: 'Филе минтая', amountBase: '500 г' },
-        { name: 'Картофель', amountBase: '650 г' },
-        { name: 'Растительное масло', amountBase: '2 ст. л.' },
-        { name: 'Укроп и петрушка', amountBase: '2 веточки' },
+        { itemId: 'fish', name: 'Филе минтая', amountBase: '500 г' },
+        { itemId: 'potato', name: 'Картофель', amountBase: '650 г' },
+        { isPantry: true, name: 'Растительное масло', amountBase: '2 ст. л.' },
+        { itemId: 'dill', name: 'Укроп и петрушка', amountBase: '2 веточки' },
       ],
       steps: [
         'Нарежьте картофель дольками, смешайте с маслом и солью, запекайте 15 минут при 190 °C.',
@@ -709,9 +744,10 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore', 'pescatarian'],
       tags: ['fish'],
+      equipmentSets: [['oven'], ['airfryer']],
       priceForTwo: 270,
       batchFriendly: true,
-      categoryLabel: 'Лёгкий ужин',
+      categoryLabel: 'Лёгкий ужин · духовка',
       proteinG: 30,
       carbsG: 46,
     },
@@ -723,12 +759,12 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       portions: '4–5 порций',
       image: '/images/dish-fish-potatoes.jpg',
       note: 'Один из самых бюджетных мясных ужинов: поставил в духовку и готово.',
-      requiredItemIds: ['potato', 'dill'],
+      requiredItemIds: ['ext_drumsticks', 'potato'],
       ingredients: [
-        { name: 'Голень куриная', amountBase: '700 г' },
-        { name: 'Картофель', amountBase: '700 г' },
-        { name: 'Растительное масло', amountBase: '1 ст. л.' },
-        { name: 'Соль и паприка', amountBase: 'по вкусу' },
+        { itemId: 'ext_drumsticks', name: 'Голень куриная', amountBase: '700 г' },
+        { itemId: 'potato', name: 'Картофель', amountBase: '700 г' },
+        { isPantry: true, name: 'Растительное масло', amountBase: '1 ст. л.' },
+        { isPantry: true, name: 'Соль и паприка', amountBase: 'по вкусу' },
       ],
       steps: [
         'Перемешайте картофель и голени с маслом, солью и паприкой.',
@@ -736,9 +772,10 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore'],
       tags: [],
+      equipmentSets: [['oven'], ['airfryer']],
       priceForTwo: 205,
       batchFriendly: true,
-      categoryLabel: 'Хит экономии',
+      categoryLabel: 'Хит экономии · духовка',
       proteinG: 29,
       carbsG: 48,
     },
@@ -752,9 +789,9 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       note: 'Знакомый с детства быстрый ужин сразу на пару дней.',
       requiredItemIds: ['pasta', 'mince', 'onion_carrot'],
       ingredients: [
-        { name: 'Макароны перья или рожки', amountBase: '300 г' },
-        { name: 'Фарш домашний', amountBase: '350 г' },
-        { name: 'Лук репчатый', amountBase: '1 шт' },
+        { itemId: 'pasta', name: 'Макароны перья или рожки', amountBase: '300 г' },
+        { itemId: 'mince', name: 'Фарш домашний', amountBase: '350 г' },
+        { itemId: 'onion_carrot', name: 'Лук репчатый', amountBase: '1 шт' },
       ],
       steps: [
         'Отварите макароны в подсоленной воде.',
@@ -763,6 +800,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore'],
       tags: ['gluten', 'pork', 'red_meat', 'onion'],
+      equipmentSets: [['stove']],
       priceForTwo: 235,
       batchFriendly: true,
       categoryLabel: 'Классика за 20 мин',
@@ -779,10 +817,10 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       note: 'Максимально бюджетный ужин из того, что всегда под рукой.',
       requiredItemIds: ['pasta', 'onion_carrot', 'sourcream', 'dill'],
       ingredients: [
-        { name: 'Макароны перья', amountBase: '250 г' },
-        { name: 'Лук репчатый', amountBase: '1 шт' },
-        { name: 'Сметана 15%', amountBase: '3 ст. л.' },
-        { name: 'Свежая зелень', amountBase: '2 веточки' },
+        { itemId: 'pasta', name: 'Макароны перья', amountBase: '250 г' },
+        { itemId: 'onion_carrot', name: 'Лук репчатый', amountBase: '1 шт' },
+        { itemId: 'sourcream', name: 'Сметана 15%', amountBase: '3 ст. л.' },
+        { itemId: 'dill', name: 'Свежая зелень', amountBase: '2 веточки' },
       ],
       steps: [
         'Отварите макароны в подсоленной воде.',
@@ -791,6 +829,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore', 'pescatarian', 'vegetarian'],
       tags: ['gluten', 'onion', 'lactose'],
+      equipmentSets: [['stove']],
       priceForTwo: 120,
       batchFriendly: true,
       categoryLabel: 'Бюджетный ужин',
@@ -807,10 +846,10 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       note: 'Простое русское блюдо без лишних трат — вкусно с любым салатом.',
       requiredItemIds: ['potato', 'dill'],
       ingredients: [
-        { name: 'Картофель', amountBase: '700 г' },
-        { name: 'Растительное масло', amountBase: '2 ст. л.' },
-        { name: 'Укроп свежий', amountBase: '3 веточки' },
-        { name: 'Соль', amountBase: 'по вкусу' },
+        { itemId: 'potato', name: 'Картофель', amountBase: '700 г' },
+        { isPantry: true, name: 'Растительное масло', amountBase: '2 ст. л.' },
+        { itemId: 'dill', name: 'Укроп свежий', amountBase: '3 веточки' },
+        { isPantry: true, name: 'Соль', amountBase: 'по вкусу' },
       ],
       steps: [
         'Нарежьте картофель соломкой или тонкими ломтиками и обсушите.',
@@ -819,6 +858,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore', 'pescatarian', 'vegetarian', 'vegan'],
       tags: [],
+      equipmentSets: [['stove']],
       priceForTwo: 80,
       batchFriendly: false,
       categoryLabel: 'Народный хит',
@@ -834,12 +874,12 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       image: '/images/dish-lunchbox-prep.jpg',
       note: 'Сытный растительный ужин с белком — готовится быстрее мяса.',
       leftover: 'Удобно брать в контейнере с рисом или гречкой',
-      requiredItemIds: ['onion_carrot', 'dill'],
+      requiredItemIds: ['ext_beans', 'onion_carrot', 'dill'],
       ingredients: [
-        { name: 'Фасоль красная (банка)', amountBase: '400 г' },
-        { name: 'Морковь', amountBase: '1 шт' },
-        { name: 'Томатная паста', amountBase: '1 ст. л.' },
-        { name: 'Укроп и петрушка', amountBase: '2 веточки' },
+        { itemId: 'ext_beans', name: 'Фасоль красная (банка)', amountBase: '400 г' },
+        { itemId: 'onion_carrot', name: 'Морковь', amountBase: '1 шт' },
+        { isPantry: true, name: 'Томатная паста', amountBase: '1 ст. л.' },
+        { itemId: 'dill', name: 'Укроп и петрушка', amountBase: '2 веточки' },
       ],
       steps: [
         'Обжарьте натёртую морковь на ложке масла 5 минут.',
@@ -848,6 +888,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore', 'pescatarian', 'vegetarian', 'vegan'],
       tags: [],
+      equipmentSets: [['stove'], ['multicooker']],
       priceForTwo: 140,
       batchFriendly: true,
       categoryLabel: 'Растительный · белок',
@@ -862,12 +903,12 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       portions: '4 порции',
       image: '/images/dish-lunchbox-prep.jpg',
       note: 'Полезный сытный ужин без глютена и молочных продуктов.',
-      requiredItemIds: ['cucumber_tomato', 'dill'],
+      requiredItemIds: ['ext_rice', 'ext_chickpeas', 'cucumber_tomato', 'dill'],
       ingredients: [
-        { name: 'Рис круглозёрный', amountBase: '200 г' },
-        { name: 'Нут консервированный', amountBase: '250 г' },
-        { name: 'Огурцы и помидоры', amountBase: '250 г' },
-        { name: 'Укроп свежий', amountBase: '2 веточки' },
+        { itemId: 'ext_rice', name: 'Рис круглозёрный', amountBase: '200 г' },
+        { itemId: 'ext_chickpeas', name: 'Нут консервированный', amountBase: '250 г' },
+        { itemId: 'cucumber_tomato', name: 'Огурцы и помидоры', amountBase: '250 г' },
+        { itemId: 'dill', name: 'Укроп свежий', amountBase: '2 веточки' },
       ],
       steps: [
         'Отварите рис в подсоленной воде 15 минут.',
@@ -876,6 +917,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore', 'pescatarian', 'vegetarian', 'vegan'],
       tags: [],
+      equipmentSets: [['stove'], ['multicooker']],
       priceForTwo: 175,
       batchFriendly: true,
       categoryLabel: 'Без глютена и лактозы',
@@ -890,12 +932,12 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       portions: '4 порции',
       image: '/images/dish-fish-potatoes.jpg',
       note: 'Простой белковый ужин — отлично заходит и на следующий обед.',
-      requiredItemIds: ['fish', 'cucumber_tomato', 'dill'],
+      requiredItemIds: ['fish', 'ext_rice', 'cucumber_tomato', 'dill'],
       ingredients: [
-        { name: 'Филе минтая', amountBase: '450 г' },
-        { name: 'Рис', amountBase: '220 г' },
-        { name: 'Огурец свежий', amountBase: '2 шт' },
-        { name: 'Укроп', amountBase: '2 веточки' },
+        { itemId: 'fish', name: 'Филе минтая', amountBase: '450 г' },
+        { itemId: 'ext_rice', name: 'Рис', amountBase: '220 г' },
+        { itemId: 'cucumber_tomato', name: 'Огурец свежий', amountBase: '2 шт' },
+        { itemId: 'dill', name: 'Укроп', amountBase: '2 веточки' },
       ],
       steps: [
         'Отварите рис до готовности.',
@@ -904,6 +946,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore', 'pescatarian'],
       tags: ['fish'],
+      equipmentSets: [['stove'], ['grill_pan'], ['steamer']],
       priceForTwo: 265,
       batchFriendly: true,
       categoryLabel: 'Рыба · без глютена',
@@ -918,11 +961,11 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       portions: '3–4 порции',
       image: '/images/dish-chicken-pasta.jpg',
       note: 'Уютный русский ужин на скорую руку — когда нет сил стоять у плиты.',
-      requiredItemIds: ['onion_carrot', 'sourcream'],
+      requiredItemIds: ['ext_varenyky', 'onion_carrot', 'sourcream'],
       ingredients: [
-        { name: 'Вареники с картошкой', amountBase: '500 г' },
-        { name: 'Лук репчатый', amountBase: '1 шт' },
-        { name: 'Сметана 15%', amountBase: '2 ст. л.' },
+        { itemId: 'ext_varenyky', name: 'Вареники с картошкой', amountBase: '500 г' },
+        { itemId: 'onion_carrot', name: 'Лук репчатый', amountBase: '1 шт' },
+        { itemId: 'sourcream', name: 'Сметана 15%', amountBase: '2 ст. л.' },
       ],
       steps: [
         'Отварите вареники в подсоленной воде 4–5 минут после всплытия.',
@@ -931,6 +974,7 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       ],
       diets: ['omnivore', 'pescatarian', 'vegetarian'],
       tags: ['gluten', 'onion', 'lactose'],
+      equipmentSets: [['stove'], ['steamer']],
       priceForTwo: 165,
       batchFriendly: false,
       categoryLabel: 'Уютно за 15 мин',
@@ -940,14 +984,58 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
   ],
 };
 
+export function matchesEquipment(
+  dish: RussianSwipeDish,
+  equipment: EquipmentId[] = ['stove']
+): boolean {
+  if (!dish.equipmentSets || dish.equipmentSets.length === 0) return true;
+  const available = new Set(equipment.length > 0 ? equipment : ['stove']);
+  return dish.equipmentSets.some((reqSet) =>
+    reqSet.every((eq) => available.has(eq))
+  );
+}
+
+export function matchesDishFilters(
+  dish: RussianSwipeDish,
+  dietType: DietType,
+  hasRestrictions: boolean,
+  excludedTags: string[],
+  customExclusions: string[] = [],
+  equipment: EquipmentId[] = ['stove']
+): boolean {
+  if (!dish.diets.includes(dietType)) return false;
+  if (!matchesEquipment(dish, equipment)) return false;
+
+  const { tagIds, freeTerms } = resolveEffectiveExclusions(
+    hasRestrictions ? excludedTags : [],
+    customExclusions
+  );
+  if (tagIds.length > 0 && dish.tags.some((t) => tagIds.includes(t))) {
+    return false;
+  }
+  if (freeTerms.length > 0) {
+    const titleLower = dish.dish.toLowerCase();
+    const ingLower = dish.ingredients.map((ig) => ig.name.toLowerCase()).join(' ');
+    for (const term of freeTerms) {
+      if (titleLower.includes(term) || ingLower.includes(term)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 export function estimateDishCost(
   dish: RussianSwipeDish,
-  people: PeopleOption,
+  people: PeopleOption | number,
   store: StoreName
 ): number {
   const peopleCount = getPeopleCount(people);
   const storeMult = STORE_MULTIPLIERS[store] || 1;
-  return Math.max(40, Math.round((dish.priceForTwo * (peopleCount / 2) * storeMult) / 5) * 5);
+  return Math.max(
+    40,
+    Math.round((dish.priceForTwo * (peopleCount / 2) * storeMult) / 5) * 5
+  );
 }
 
 export function getMatchingDishesForSlot(
@@ -956,18 +1044,29 @@ export function getMatchingDishesForSlot(
   hasRestrictions: boolean,
   excludedTags: string[],
   budget: number,
-  people: PeopleOption,
+  people: PeopleOption | number,
   store: StoreName,
-  mealSlotsCount: number
+  mealSlotsCount: number,
+  customExclusions: string[] = [],
+  equipment: EquipmentId[] = ['stove']
 ): RussianSwipeDish[] {
-  const blocked = new Set(hasRestrictions ? excludedTags : []);
   const all = RUSSIAN_SWIPE_DISHES[slot];
 
-  let filtered = all.filter(
-    (d) => d.diets.includes(dietType) && !d.tags.some((t) => blocked.has(t))
+  let filtered = all.filter((d) =>
+    matchesDishFilters(d, dietType, hasRestrictions, excludedTags, customExclusions, equipment)
   );
 
-  // Relax dislike tags only if user excluded everything in this slot
+  // Relax custom free-text/dislike tags while keeping diet + allergies + equipment if possible
+  if (filtered.length === 0) {
+    filtered = all.filter((d) =>
+      matchesDishFilters(d, dietType, hasRestrictions, excludedTags, [], equipment)
+    );
+  }
+  if (filtered.length === 0) {
+    filtered = all.filter((d) =>
+      matchesDishFilters(d, dietType, hasRestrictions, excludedTags, [], ['stove', 'oven'])
+    );
+  }
   if (filtered.length === 0) {
     filtered = all.filter((d) => d.diets.includes(dietType));
   }
@@ -975,19 +1074,28 @@ export function getMatchingDishesForSlot(
     filtered = all;
   }
 
-  // Approximate fair share of weekly budget for this meal slot
+  const peopleCount = getPeopleCount(people);
+  const storeMult = STORE_MULTIPLIERS[store] || 1;
   const mealMult = getMealsMultiplier(Math.max(1, mealSlotsCount));
+  const perPersonBudget = budget / peopleCount;
+  const isTightBudget = perPersonBudget < 2100 * mealMult * storeMult;
+
   const perSlotTarget =
     (budget / 7 / Math.max(1, mealMult)) * (slot === 'breakfast' ? 0.65 : 1.15);
 
   return [...filtered].sort((a, b) => {
     const costA = estimateDishCost(a, people, store);
     const costB = estimateDishCost(b, people, store);
+    if (isTightBudget) {
+      if (costA !== costB) return costA - costB;
+      if (a.batchFriendly !== b.batchFriendly) return a.batchFriendly ? -1 : 1;
+      return 0;
+    }
     const fitsA = costA <= perSlotTarget * 1.35 ? 1 : 0;
     const fitsB = costB <= perSlotTarget * 1.35 ? 1 : 0;
     if (fitsA !== fitsB) return fitsB - fitsA;
     if (a.batchFriendly !== b.batchFriendly) return a.batchFriendly ? -1 : 1;
-    return costA - costB;
+    return costB - costA;
   });
 }
 
@@ -1012,26 +1120,160 @@ export function buildPreferenceSwipeDeck(
   return deck;
 }
 
+export interface PlanBudgetContext {
+  budget: number;
+  people: PeopleOption | number;
+  portionSize?: PortionSize;
+  store: StoreName;
+  dietType: DietType;
+  hasRestrictions: boolean;
+  excludedTags: string[];
+  customExclusions?: string[];
+  equipment?: EquipmentId[];
+  includeVitamins: boolean;
+}
+
+function getKnownItemPriceMap(
+  store: StoreName,
+  people: PeopleOption | number
+): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const base of INITIAL_SHOPPING_ITEMS) {
+    map.set(base.id, getItemPriceForStore({ ...base, packsCount: 1 }, store, people));
+  }
+  for (const item of Object.values(EXTRA_PLAN_ITEMS)) {
+    const asItem: ShoppingItem = {
+      ...item,
+      packsCount: 1,
+      checked: false,
+      inHome: false,
+    };
+    map.set(item.id, getItemPriceForStore(asItem, store, people));
+  }
+  return map;
+}
+
+function parseBaseServings(portions: string): number {
+  const rangeMatch = portions.match(/(\d+)\s*[–-]\s*(\d+)/);
+  if (rangeMatch) {
+    return (Number(rangeMatch[1]) + Number(rangeMatch[2])) / 2;
+  }
+  const singleMatch = portions.match(/(\d+)/);
+  if (singleMatch) return Math.max(1, Number(singleMatch[1]));
+  return 2;
+}
+
+/** Parses an ingredient amountBase string into either grams or piece count */
+function parseIngredientNeed(
+  amountBase: string,
+  item: { id: string; packGrams?: number; packCount?: number }
+): { grams: number; count: number } {
+  const m = amountBase.match(/(\d+(?:[.,]\d+)?)\s*(кг|г|шт|веточ|ломтик|ст\.\s*л|ч\.\s*л)/i);
+  if (!m) {
+    return { grams: item.packGrams ? Math.round(item.packGrams * 0.25) : 0, count: 0 };
+  }
+  const val = parseFloat(m[1].replace(',', '.'));
+  const u = m[2].toLowerCase();
+
+  if (u === 'кг') return { grams: val * 1000, count: 0 };
+  if (u === 'г') return { grams: val, count: 0 };
+  if (u.startsWith('ст')) return { grams: val * 25, count: 0 };
+  if (u.startsWith('ч')) return { grams: val * 8, count: 0 };
+  if (u.startsWith('ломтик')) {
+    return { grams: val * 30, count: Math.max(1, Math.round(val / 14)) };
+  }
+  if (u.startsWith('веточ')) {
+    return { grams: val * 6, count: Math.max(0.25, val / 6) };
+  }
+  if (u === 'шт') {
+    if (item.packCount && !item.packGrams) {
+      return { grams: 0, count: val };
+    }
+    // Convert piece weights (potato/onion/carrot/apple/cucumber) into approximate grams
+    const gramsPerPiece =
+      item.id === 'potato'
+        ? 120
+        : item.id === 'ext_beet'
+          ? 160
+          : item.id === 'ext_apples'
+            ? 150
+            : item.id === 'cucumber_tomato'
+              ? 120
+              : 110;
+    return { grams: val * gramsPerPiece, count: val };
+  }
+  return { grams: 100, count: 1 };
+}
+
 /**
  * Builds a complete 7-day meal plan with zero skipped meals:
  * - Prioritizes user's liked dishes
- * - Replaces any disliked dish automatically with safe matching alternatives
+ * - Excludes disliked dishes when alternatives exist
+ * - Minimizes cost & maximizes shared ingredients on tight budgets
  * - Groups consecutive days when prepDays is 2 or 3
  */
 export function buildAutoWeeklyPlan(
   mealSlots: MealSlot[],
-  prepDays: PrepDaysOption,
+  cookDays: WeekDayId[] | PrepDaysOption,
   likedIds: Set<string>,
   dislikedIds: Set<string>,
-  poolsBySlot: Record<MealSlot, RussianSwipeDish[]>
+  poolsBySlot: Record<MealSlot, RussianSwipeDish[]>,
+  budgetContext?: PlanBudgetContext,
+  repeatDays: RepeatDaysOption = DEFAULT_REPEAT_DAYS
 ): Record<string, Partial<Record<MealSlot, string>>> {
   const ordered = getOrderedMealSlots(mealSlots);
-  const blockSize = prepDays === '3' ? 3 : prepDays === '2' ? 2 : 1;
+  const normalizedCook = Array.isArray(cookDays)
+    ? normalizeCookDays(cookDays)
+    : normalizeCookDays(undefined, cookDays);
+  const effectiveRepeat: RepeatDaysOption = Array.isArray(cookDays)
+    ? repeatDays
+    : cookDays === '1'
+      ? 1
+      : cookDays === '3'
+        ? 3
+        : 2;
+
+  const cookSet = new Set<string>(normalizedCook);
+  const foundIdx = WEEK_DAYS.findIndex((d) => cookSet.has(d.id));
+  const firstCookIdx = foundIdx >= 0 ? foundIdx : 0;
+  const batches: number[][] = [];
+  let currentBatch: number[] = [];
+  for (let step = 0; step < WEEK_DAYS.length; step += 1) {
+    const dayIdx = (firstCookIdx + step) % WEEK_DAYS.length;
+    if (cookSet.has(WEEK_DAYS[dayIdx].id) && currentBatch.length > 0) {
+      batches.push(currentBatch);
+      currentBatch = [dayIdx];
+    } else {
+      currentBatch.push(dayIdx);
+    }
+  }
+  if (currentBatch.length > 0) batches.push(currentBatch);
+
+  const dishBlocks: number[][] = [];
+  for (const batch of batches) {
+    for (let i = 0; i < batch.length; i += effectiveRepeat) {
+      dishBlocks.push(batch.slice(i, i + effectiveRepeat));
+    }
+  }
+
   const plan: Record<string, Partial<Record<MealSlot, string>>> = {};
 
   for (const d of WEEK_DAYS) {
     plan[d.id] = {};
   }
+
+  const priceMap = budgetContext
+    ? getKnownItemPriceMap(budgetContext.store, budgetContext.people)
+    : null;
+  const usedItemIds = new Set<string>();
+  const mealMult = getMealsMultiplier(Math.max(1, ordered.length));
+  const storeMult = budgetContext ? STORE_MULTIPLIERS[budgetContext.store] || 1 : 1;
+  const perPersonBudget = budgetContext
+    ? budgetContext.budget / getPeopleCount(budgetContext.people)
+    : Infinity;
+  const isTightBudget = budgetContext
+    ? perPersonBudget < 2150 * mealMult * storeMult
+    : false;
 
   for (const slot of ordered) {
     const allSafe = poolsBySlot[slot];
@@ -1039,25 +1281,230 @@ export function buildAutoWeeklyPlan(
     const neutral = allSafe.filter(
       (d) => !likedIds.has(d.id) && !dislikedIds.has(d.id)
     );
-    // Guarantee non-empty pool so no meal slot is ever skipped
-    const rotation =
-      liked.length > 0
-        ? [...liked, ...neutral]
-        : neutral.length > 0
-          ? neutral
-          : allSafe;
+    const nonDisliked = [...liked, ...neutral];
+    const rotation = nonDisliked.length > 0 ? nonDisliked : allSafe;
 
+    const chosenInSlot = new Set<string>();
     let cursor = 0;
-    for (let start = 0; start < WEEK_DAYS.length; start += blockSize) {
-      const chosen = rotation[cursor % rotation.length];
-      cursor += 1;
-      for (let i = start; i < Math.min(WEEK_DAYS.length, start + blockSize); i += 1) {
-        plan[WEEK_DAYS[i].id][slot] = chosen.id;
+
+    for (const block of dishBlocks) {
+      let chosen: RussianSwipeDish;
+      const isMultiDayBlock = block.length > 1;
+
+      if (budgetContext && priceMap && isTightBudget) {
+        let bestDish = rotation[0];
+        let bestScore = Infinity;
+
+        for (const cand of rotation) {
+          let marginalCost = 0;
+          for (const reqId of cand.requiredItemIds) {
+            if (!usedItemIds.has(reqId)) {
+              marginalCost += priceMap.get(reqId) ?? 90;
+            }
+          }
+          const repeatPenalty = chosenInSlot.has(cand.id) ? 65 : 0;
+          const likeBonus = likedIds.has(cand.id) ? -140 : 0;
+          const batchBonus = isMultiDayBlock && cand.batchFriendly ? -20 : 0;
+          const dishCost = estimateDishCost(
+            cand,
+            budgetContext.people,
+            budgetContext.store
+          );
+          const score =
+            marginalCost * 1.4 +
+            dishCost * 0.2 +
+            repeatPenalty +
+            likeBonus +
+            batchBonus;
+          if (score < bestScore) {
+            bestScore = score;
+            bestDish = cand;
+          }
+        }
+        chosen = bestDish;
+        for (const reqId of chosen.requiredItemIds) {
+          usedItemIds.add(reqId);
+        }
+        chosenInSlot.add(chosen.id);
+      } else {
+        if (isMultiDayBlock) {
+          const batchPreferred = rotation.filter((d) => d.batchFriendly);
+          const pool = batchPreferred.length > 0 ? batchPreferred : rotation;
+          chosen = pool[cursor % pool.length];
+        } else {
+          chosen = rotation[cursor % rotation.length];
+        }
+        cursor += 1;
+        for (const reqId of chosen.requiredItemIds) {
+          usedItemIds.add(reqId);
+        }
+      }
+
+      for (const dayIdx of block) {
+        plan[WEEK_DAYS[dayIdx].id][slot] = chosen.id;
       }
     }
   }
 
   return plan;
+}
+
+/**
+ * Generates a budget-aware plan and scaled shopping list, applying economy swaps
+ * in descending ruble savings order whenever cost exceeds budget (when autoAdjust is on).
+ */
+export function generateBudgetPlanAndList(
+  params: PlanBudgetContext & {
+    mealSlots: MealSlot[];
+    prepDays?: PrepDaysOption;
+    cookDays?: WeekDayId[];
+    repeatDays?: RepeatDaysOption;
+    likedDishIds?: string[];
+    dislikedDishIds?: string[];
+    prevItems?: ShoppingItem[];
+    autoAdjustEconomy?: boolean;
+  }
+): {
+  plan: Record<string, Partial<Record<MealSlot, string>>>;
+  items: ShoppingItem[];
+  standardTotal: number;
+  minTotal: number;
+  actualTotal: number;
+  appliedEconomy: boolean;
+} {
+  const count = Math.max(1, params.mealSlots.length);
+  const customExcl = params.customExclusions || [];
+  const equipment = params.equipment || ['stove'];
+  const effectiveEaters = getPeopleCount(params.people);
+
+  const pools: Record<MealSlot, RussianSwipeDish[]> = {
+    breakfast: getMatchingDishesForSlot(
+      'breakfast',
+      params.dietType,
+      params.hasRestrictions,
+      params.excludedTags,
+      params.budget,
+      effectiveEaters,
+      params.store,
+      count,
+      customExcl,
+      equipment
+    ),
+    lunch: getMatchingDishesForSlot(
+      'lunch',
+      params.dietType,
+      params.hasRestrictions,
+      params.excludedTags,
+      params.budget,
+      effectiveEaters,
+      params.store,
+      count,
+      customExcl,
+      equipment
+    ),
+    dinner: getMatchingDishesForSlot(
+      'dinner',
+      params.dietType,
+      params.hasRestrictions,
+      params.excludedTags,
+      params.budget,
+      effectiveEaters,
+      params.store,
+      count,
+      customExcl,
+      equipment
+    ),
+  };
+
+  const resolvedCookDays =
+    params.cookDays && params.cookDays.length > 0
+      ? params.cookDays
+      : params.prepDays
+        ? normalizeCookDays(undefined, params.prepDays)
+        : DEFAULT_COOK_DAYS;
+  const resolvedRepeatDays: RepeatDaysOption =
+    params.repeatDays ??
+    (params.prepDays === '1' ? 1 : params.prepDays === '3' ? 3 : DEFAULT_REPEAT_DAYS);
+
+  const plan = buildAutoWeeklyPlan(
+    params.mealSlots,
+    resolvedCookDays,
+    new Set(params.likedDishIds || []),
+    new Set(params.dislikedDishIds || []),
+    pools,
+    params,
+    resolvedRepeatDays
+  );
+
+  const { tagIds } = resolveEffectiveExclusions(
+    params.hasRestrictions ? params.excludedTags : [],
+    customExcl
+  );
+
+  const baseItems = buildShoppingListForWeeklyPlan(
+    plan,
+    params.mealSlots,
+    params.dietType,
+    params.hasRestrictions || tagIds.length > 0 || customExcl.length > 0,
+    tagIds,
+    params.includeVitamins,
+    params.prevItems || [],
+    effectiveEaters,
+    customExcl
+  );
+
+  const sumItems = (arr: ShoppingItem[]) =>
+    arr
+      .filter((i) => !i.inHome)
+      .reduce((sum, i) => sum + getItemPriceForStore(i, params.store, effectiveEaters), 0);
+
+  const standardTotal = sumItems(baseItems);
+  const fullEconomyItems = applyEconomyMode(baseItems, params.dietType, tagIds);
+  const minTotal = sumItems(fullEconomyItems);
+
+  let finalItems = baseItems;
+  let appliedEconomy = false;
+
+  if (params.autoAdjustEconomy) {
+    if (standardTotal > params.budget) {
+      const res = applyEconomySwapsToBudget(
+        baseItems,
+        params.budget,
+        params.store,
+        effectiveEaters,
+        params.dietType,
+        tagIds
+      );
+      finalItems = res.items;
+      appliedEconomy = res.appliedCount > 0;
+    } else {
+      finalItems = fullEconomyItems;
+      appliedEconomy = true;
+    }
+  }
+
+  return {
+    plan,
+    items: finalItems,
+    standardTotal,
+    minTotal,
+    actualTotal: sumItems(finalItems),
+    appliedEconomy,
+  };
+}
+
+export function estimatePlanBasketCost(
+  params: PlanBudgetContext & {
+    mealSlots: MealSlot[];
+    prepDays?: PrepDaysOption;
+    cookDays?: WeekDayId[];
+    repeatDays?: RepeatDaysOption;
+    likedDishIds?: string[];
+    dislikedDishIds?: string[];
+    autoAdjustEconomy?: boolean;
+  }
+): number {
+  return generateBudgetPlanAndList(params).actualTotal;
 }
 
 export interface PlanReplacementNote {
@@ -1077,7 +1524,7 @@ export interface WeeklyPlanSummary {
 export function summarizeWeeklyPlan(
   plan: Record<string, Partial<Record<MealSlot, string>>>,
   mealSlots: MealSlot[],
-  people: PeopleOption,
+  people: PeopleOption | number,
   dislikedIds: Set<string>,
   poolsBySlot: Record<MealSlot, RussianSwipeDish[]>
 ): WeeklyPlanSummary {
@@ -1129,178 +1576,166 @@ export function summarizeWeeklyPlan(
   return {
     totalMealsPerPerson: WEEK_DAYS.length * ordered.length,
     filledMealsPerPerson,
-    totalServings: filledMealsPerPerson * peopleCount,
+    totalServings: Math.round(filledMealsPerPerson * peopleCount),
     bySlotCount,
     replacements,
   };
 }
 
-/** Extra catalog products triggered by Russian dishes not already in INITIAL_SHOPPING_ITEMS */
-const EXTRA_PLAN_ITEMS: Record<
-  string,
-  { matchSubstrings: string[]; item: Omit<ShoppingItem, 'checked' | 'inHome'> }
-> = {
-  tvorog: {
-    matchSubstrings: ['творог'],
-    item: {
-      id: 'ext_tvorog',
-      name: 'Творог 5–9%',
-      unit: '700 г',
-      dept: 'Молочное и яйца',
-      price: 219,
-      usage: 'на домашние сырники',
-      swaps: [],
-    },
+/** Extra catalog products triggered strictly by dish.requiredItemIds / ing.itemId (no fuzzy substring matching) */
+const EXTRA_PLAN_ITEMS: Record<string, Omit<ShoppingItem, 'checked' | 'inHome'>> = {
+  ext_tvorog: {
+    id: 'ext_tvorog',
+    name: 'Творог 5–9%',
+    unit: '350 г',
+    packGrams: 350,
+    dept: 'Молочное и яйца',
+    price: 119,
+    usage: 'на домашние сырники',
+    swaps: [],
   },
-  oats: {
-    matchSubstrings: ['геркулес', 'овсян'],
-    item: {
-      id: 'ext_oats',
-      name: 'Хлопья овсяные (геркулес)',
-      unit: '500 г',
-      dept: 'Крупы и бакалея',
-      price: 59,
-      usage: 'на утренние каши',
-      swaps: [],
-    },
+  ext_oats: {
+    id: 'ext_oats',
+    name: 'Хлопья овсяные (геркулес)',
+    unit: '500 г',
+    packGrams: 500,
+    dept: 'Крупы и бакалея',
+    price: 55,
+    usage: 'на утренние каши',
+    swaps: [],
   },
-  apples: {
-    matchSubstrings: ['яблок'],
-    item: {
-      id: 'ext_apples',
-      name: 'Яблоки сезонные',
-      unit: '800 г',
-      dept: 'Овощи и зелень',
-      price: 99,
-      usage: 'в утреннюю кашу',
-      swaps: [],
-    },
+  ext_apples: {
+    id: 'ext_apples',
+    name: 'Яблоки сезонные',
+    unit: '800 г',
+    packGrams: 800,
+    dept: 'Овощи и зелень',
+    price: 99,
+    usage: 'в утреннюю кашу',
+    swaps: [],
   },
-  beet: {
-    matchSubstrings: ['свёкл'],
-    item: {
-      id: 'ext_beet',
-      name: 'Свёкла свежая',
-      unit: '800 г',
-      dept: 'Овощи и зелень',
-      price: 49,
-      usage: 'в домашний борщ',
-      swaps: [],
-    },
+  ext_beet: {
+    id: 'ext_beet',
+    name: 'Свёкла свежая',
+    unit: '800 г',
+    packGrams: 800,
+    dept: 'Овощи и зелень',
+    price: 49,
+    usage: 'в домашний борщ',
+    swaps: [],
   },
-  split_peas: {
-    matchSubstrings: ['горох'],
-    item: {
-      id: 'ext_peas',
-      name: 'Горох колотый жёлтый',
-      unit: '800 г',
-      dept: 'Крупы и бакалея',
-      price: 69,
-      usage: 'на густой гороховый суп',
-      swaps: [],
-    },
+  ext_peas: {
+    id: 'ext_peas',
+    name: 'Горох колотый жёлтый',
+    unit: '800 г',
+    packGrams: 800,
+    dept: 'Крупы и бакалея',
+    price: 69,
+    usage: 'на густой гороховый суп',
+    swaps: [],
   },
-  red_lentils: {
-    matchSubstrings: ['чечевиц'],
-    item: {
-      id: 'ext_lentils',
-      name: 'Чечевица красная',
-      unit: '450 г',
-      dept: 'Крупы и бакалея',
-      price: 119,
-      usage: 'на крем-суп и гарнир',
-      swaps: [],
-    },
+  ext_lentils: {
+    id: 'ext_lentils',
+    name: 'Чечевица красная',
+    unit: '450 г',
+    packGrams: 450,
+    dept: 'Крупы и бакалея',
+    price: 119,
+    usage: 'на крем-суп и гарнир',
+    swaps: [],
   },
-  rice: {
-    matchSubstrings: ['рис'],
-    item: {
-      id: 'ext_rice',
-      name: 'Рис круглозёрный или длиннозёрный',
-      unit: '800 г',
-      dept: 'Крупы и бакалея',
-      price: 94,
-      usage: 'на плов, кашу или гарнир к рыбе',
-      swaps: [],
-    },
+  ext_rice: {
+    id: 'ext_rice',
+    name: 'Рис круглозёрный или длиннозёрный',
+    unit: '800 г',
+    packGrams: 800,
+    dept: 'Крупы и бакалея',
+    price: 94,
+    usage: 'на плов, кашу или гарнир к рыбе',
+    swaps: [],
   },
-  chicken_liver: {
-    matchSubstrings: ['печень куриная'],
-    item: {
-      id: 'ext_liver',
-      name: 'Печень куриная',
-      unit: '700 г',
-      dept: 'Мясо и рыба',
-      price: 199,
-      usage: 'тушёная печень к гречке',
-      swaps: [],
-    },
+  ext_liver: {
+    id: 'ext_liver',
+    name: 'Печень куриная',
+    unit: '500 г',
+    packGrams: 500,
+    dept: 'Мясо и рыба',
+    price: 145,
+    usage: 'тушёная печень к гречке',
+    swaps: [],
   },
-  drumsticks: {
-    matchSubstrings: ['голень куриная'],
-    item: {
-      id: 'ext_drumsticks',
-      name: 'Голень куриная',
-      unit: '1,2 кг',
-      dept: 'Мясо и рыба',
-      price: 239,
-      usage: 'запекание с картошкой в духовке',
-      swaps: [],
-    },
+  ext_drumsticks: {
+    id: 'ext_drumsticks',
+    name: 'Голень куриная',
+    unit: '800 г',
+    packGrams: 800,
+    dept: 'Мясо и рыба',
+    price: 169,
+    usage: 'запекание с картошкой в духовке',
+    swaps: [],
   },
-  beans: {
-    matchSubstrings: ['фасоль'],
-    item: {
-      id: 'ext_beans',
-      name: 'Фасоль красная консервированная',
-      unit: '2 банки',
-      dept: 'Крупы и бакалея',
-      price: 158,
-      usage: 'быстрое тушёное блюдо с белком',
-      swaps: [],
-    },
+  ext_beans: {
+    id: 'ext_beans',
+    name: 'Фасоль красная консервированная',
+    unit: '1 банка',
+    packCount: 1,
+    dept: 'Крупы и бакалея',
+    price: 79,
+    usage: 'быстрое тушёное блюдо с белком',
+    swaps: [],
   },
-  chickpeas: {
-    matchSubstrings: ['нут консерв'],
-    item: {
-      id: 'ext_chickpeas',
-      name: 'Нут консервированный',
-      unit: '1 банка',
-      dept: 'Крупы и бакалея',
-      price: 109,
-      usage: 'к рису и салатам',
-      swaps: [],
-    },
+  ext_chickpeas: {
+    id: 'ext_chickpeas',
+    name: 'Нут консервированный',
+    unit: '1 банка',
+    packCount: 1,
+    dept: 'Крупы и бакалея',
+    price: 109,
+    usage: 'к рису и салатам',
+    swaps: [],
   },
-  hummus: {
-    matchSubstrings: ['хумус'],
-    item: {
-      id: 'ext_hummus',
-      name: 'Хумус классический',
-      unit: '200 г',
-      dept: 'Овощи и зелень',
-      price: 129,
-      usage: 'на утренние хлебцы',
-      swaps: [],
-    },
+  ext_crisps: {
+    id: 'ext_crisps',
+    name: 'Хлебцы гречневые',
+    unit: '1 уп.',
+    packCount: 1,
+    dept: 'Хлеб',
+    price: 89,
+    usage: 'на быстрый завтрак с хумусом',
+    swaps: [],
   },
-  varenyky: {
-    matchSubstrings: ['вареники'],
-    item: {
-      id: 'ext_varenyky',
-      name: 'Вареники с картофелем',
-      unit: '500 г',
-      dept: 'Заморозка',
-      price: 149,
-      usage: 'быстрый ужин за 15 минут',
-      swaps: [],
-    },
+  ext_hummus: {
+    id: 'ext_hummus',
+    name: 'Хумус классический',
+    unit: '200 г',
+    packGrams: 200,
+    dept: 'Овощи и зелень',
+    price: 129,
+    usage: 'на утренние хлебцы',
+    swaps: [],
+  },
+  ext_varenyky: {
+    id: 'ext_varenyky',
+    name: 'Вареники с картофелем',
+    unit: '500 г',
+    packGrams: 500,
+    dept: 'Заморозка',
+    price: 149,
+    usage: 'быстрый ужин за 15 минут',
+    swaps: [],
   },
 };
 
+function isItemBlockedByCustomTerms(itemName: string, freeTerms: string[]): boolean {
+  if (freeTerms.length === 0) return false;
+  const lower = itemName.toLowerCase();
+  return freeTerms.some((t) => lower.includes(t));
+}
+
 /**
- * Rebuilds the shopping list directly from the dishes actually present
- * in the 7-day plan so rejected dishes disappear and replacement ingredients appear.
+ * Rebuilds the shopping list strictly from the dishes present in the 7-day plan
+ * using explicit itemId mapping (no fuzzy substring guessing) and scales pack counts
+ * dynamically from total weekly ingredient demand for `effectiveEaters`.
  */
 export function buildShoppingListForWeeklyPlan(
   plan: Record<string, Partial<Record<MealSlot, string>>>,
@@ -1309,59 +1744,96 @@ export function buildShoppingListForWeeklyPlan(
   hasRestrictions: boolean,
   excludedTags: string[],
   includeVitamins: boolean,
-  prevItems: ShoppingItem[]
+  prevItems: ShoppingItem[],
+  people: PeopleOption | number = 2,
+  customExclusions: string[] = []
 ): ShoppingItem[] {
   const ordered = getOrderedMealSlots(mealSlots);
-  const blocked = new Set(hasRestrictions ? excludedTags : []);
+  const { tagIds, freeTerms } = resolveEffectiveExclusions(
+    hasRestrictions ? excludedTags : [],
+    customExclusions
+  );
+  const blocked = new Set(tagIds);
   const prevById = new Map(prevItems.map((i) => [i.id, i]));
+  const effectiveEaters = getPeopleCount(people);
 
-  // Gather unique dishes in the 7-day plan
-  const dishIds = new Set<string>();
-  const usedBaseIds = new Map<string, string[]>();
-  const extraMatches = new Map<string, string[]>();
+  const catalogById = new Map<string, { packGrams?: number; packCount?: number }>();
+  for (const base of INITIAL_SHOPPING_ITEMS) {
+    catalogById.set(base.id, { packGrams: base.packGrams, packCount: base.packCount });
+  }
+  for (const ext of Object.values(EXTRA_PLAN_ITEMS)) {
+    catalogById.set(ext.id, { packGrams: ext.packGrams, packCount: ext.packCount });
+  }
+
+  // Track unique dish usage labels AND aggregate total weekly demand per itemId
+  const usedByItemId = new Map<string, string[]>();
+  const demandByItemId = new Map<string, { grams: number; count: number }>();
 
   for (const day of WEEK_DAYS) {
     for (const slot of ordered) {
       const id = plan[day.id]?.[slot];
-      if (!id || dishIds.has(id)) continue;
-      dishIds.add(id);
+      if (!id) continue;
       const dish = findAnyRussianDish(slot, id);
       if (!dish) continue;
 
+      const baseServings = parseBaseServings(dish.portions);
+      const scaleFactor = effectiveEaters / baseServings;
+
       for (const reqId of dish.requiredItemIds) {
-        const list = usedBaseIds.get(reqId) || [];
+        const list = usedByItemId.get(reqId) || [];
         if (!list.includes(dish.dish)) list.push(dish.dish);
-        usedBaseIds.set(reqId, list);
+        usedByItemId.set(reqId, list);
       }
 
-      const ingText = dish.ingredients.map((ig) => ig.name.toLowerCase()).join(' | ');
-      for (const [extKey, cfg] of Object.entries(EXTRA_PLAN_ITEMS)) {
-        if (cfg.matchSubstrings.some((s) => ingText.includes(s))) {
-          // Respect allergen tags for extra items too
-          if (extKey === 'tvorog' && (dietType === 'vegan' || blocked.has('lactose'))) continue;
-          if (extKey === 'hummus' && blocked.has('sesame')) continue;
-          if (extKey === 'varenyky' && blocked.has('gluten')) continue;
-          if (
-            (extKey === 'chicken_liver' || extKey === 'drumsticks') &&
-            dietType !== 'omnivore'
-          ) {
-            continue;
-          }
-          const list = extraMatches.get(extKey) || [];
-          if (!list.includes(dish.dish)) list.push(dish.dish);
-          extraMatches.set(extKey, list);
-        }
+      for (const ig of dish.ingredients) {
+        if (!ig.itemId || ig.isPantry) continue;
+        const list = usedByItemId.get(ig.itemId) || [];
+        if (!list.includes(dish.dish)) list.push(dish.dish);
+        usedByItemId.set(ig.itemId, list);
+
+        const cat = catalogById.get(ig.itemId) || { packGrams: 400 };
+        const parsed = parseIngredientNeed(ig.amountBase, { id: ig.itemId, ...cat });
+        const acc = demandByItemId.get(ig.itemId) || { grams: 0, count: 0 };
+        acc.grams += parsed.grams * scaleFactor;
+        acc.count += parsed.count * scaleFactor;
+        demandByItemId.set(ig.itemId, acc);
       }
     }
   }
 
+  const computePacksCount = (
+    item: { packGrams?: number; packCount?: number },
+    itemId: string
+  ): number => {
+    const demand = demandByItemId.get(itemId);
+    if (!demand) return Math.max(1, Math.round(effectiveEaters / 2));
+    if (item.packGrams && item.packGrams > 0 && demand.grams > 0) {
+      return Math.max(1, Math.ceil(demand.grams / item.packGrams));
+    }
+    if (item.packCount && item.packCount > 0 && demand.count > 0) {
+      return Math.max(1, Math.ceil(demand.count / item.packCount));
+    }
+    return Math.max(1, Math.round(effectiveEaters / 2));
+  };
+
+  const computeNeededMetrics = (itemId: string) => {
+    const demand = demandByItemId.get(itemId);
+    if (!demand) return { neededGrams: undefined, neededCount: undefined };
+    return {
+      neededGrams:
+        demand.grams > 0 ? Math.max(10, Math.round(demand.grams / 10) * 10) : undefined,
+      neededCount:
+        demand.count > 0 ? Math.max(1, Math.round(demand.count)) : undefined,
+    };
+  };
+
   const next: ShoppingItem[] = [];
 
   for (const base of INITIAL_SHOPPING_ITEMS) {
-    const usedBy = usedBaseIds.get(base.id);
+    const usedBy = usedByItemId.get(base.id);
     if (!usedBy || usedBy.length === 0) continue;
 
-    // Enforce diet & restriction safety even if a fallback dish mentioned it
+    // Enforce diet & restriction safety even if a dish referenced it
     if (base.id === 'mince' && dietType !== 'omnivore') continue;
     if (base.id === 'chicken' && dietType !== 'omnivore') continue;
     if (
@@ -1371,6 +1843,7 @@ export function buildShoppingListForWeeklyPlan(
       continue;
     }
     if (base.id === 'eggs' && (dietType === 'vegan' || blocked.has('eggs'))) continue;
+    if (isItemBlockedByCustomTerms(base.name, freeTerms)) continue;
 
     const prev = prevById.get(base.id);
     const keepChecked = prev?.checked ?? false;
@@ -1379,13 +1852,17 @@ export function buildShoppingListForWeeklyPlan(
       usedBy.length === 1
         ? usedBy[0]
         : `${usedBy.slice(0, 2).join(', ')}${usedBy.length > 2 ? ` +${usedBy.length - 2}` : ''}`;
+    const needed = computeNeededMetrics(base.id);
 
     if (base.id === 'mince' && (blocked.has('pork') || blocked.has('red_meat'))) {
+      const packsCount = computePacksCount(base, base.id);
       next.push({
         ...base,
         name: 'Фарш из курицы или индейки (без свинины и говядины)',
-        price: 319,
+        price: 199,
         usage: usageText,
+        packsCount,
+        ...needed,
         checked: keepChecked,
         inHome: keepHome,
         swaps: base.swaps.map((s) => ({ ...s })),
@@ -1394,6 +1871,7 @@ export function buildShoppingListForWeeklyPlan(
     }
 
     if (base.id === 'sourcream' && (dietType === 'vegan' || blocked.has('lactose'))) {
+      const packsCount = computePacksCount({ packGrams: 250 }, base.id);
       next.push({
         ...base,
         name:
@@ -1401,8 +1879,11 @@ export function buildShoppingListForWeeklyPlan(
             ? 'Соус растительный или хумус'
             : 'Сметана безлактозная 15%',
         unit: '250 г',
+        packGrams: 250,
         price: dietType === 'vegan' ? 149 : 139,
         usage: usageText,
+        packsCount,
+        ...needed,
         checked: keepChecked,
         inHome: keepHome,
         swaps: [],
@@ -1411,12 +1892,16 @@ export function buildShoppingListForWeeklyPlan(
     }
 
     if (base.id === 'pasta' && blocked.has('gluten')) {
+      const packsCount = computePacksCount({ packGrams: 400 }, base.id);
       next.push({
         ...base,
         name: 'Макароны без глютена (рисовые или кукурузные)',
         unit: '400 г',
+        packGrams: 400,
         price: 149,
         usage: usageText,
+        packsCount,
+        ...needed,
         checked: keepChecked,
         inHome: keepHome,
         swaps: [],
@@ -1425,12 +1910,17 @@ export function buildShoppingListForWeeklyPlan(
     }
 
     if (base.id === 'bread' && blocked.has('gluten')) {
+      const packsCount = computePacksCount({ packCount: 1 }, base.id);
       next.push({
         ...base,
         name: 'Хлебцы гречневые или рисовые (без глютена)',
-        unit: '2 уп.',
-        price: 129,
+        unit: '1 уп.',
+        packGrams: undefined,
+        packCount: 1,
+        price: 89,
         usage: usageText,
+        packsCount,
+        ...needed,
         checked: keepChecked,
         inHome: keepHome,
         swaps: [],
@@ -1439,12 +1929,16 @@ export function buildShoppingListForWeeklyPlan(
     }
 
     if (base.id === 'onion_carrot' && blocked.has('onion')) {
+      const packsCount = computePacksCount({ packGrams: 500 }, base.id);
       next.push({
         ...base,
         name: 'Морковь свежая (без лука)',
-        unit: '800 г',
-        price: 54,
+        unit: '500 г',
+        packGrams: 500,
+        price: 38,
         usage: usageText,
+        packsCount,
+        ...needed,
         checked: keepChecked,
         inHome: keepHome,
         swaps: [],
@@ -1460,45 +1954,70 @@ export function buildShoppingListForWeeklyPlan(
         prev.name.includes('безлактозная') ||
         prev.name === 'Соус растительный или хумус');
 
+    const activeSource = prev && !isStaleRestrictionName ? prev : base;
+    const packsCount = computePacksCount(activeSource, base.id);
+
     next.push({
-      ...(prev && !isStaleRestrictionName ? prev : base),
-      name: prev && !isStaleRestrictionName && prev.name !== base.name ? prev.name : base.name,
-      unit: prev && !isStaleRestrictionName ? prev.unit : base.unit,
-      price: prev && !isStaleRestrictionName ? prev.price : base.price,
+      ...activeSource,
+      id: base.id,
+      name: activeSource.name,
+      unit: activeSource.unit,
+      price: activeSource.price,
+      packGrams: activeSource.packGrams ?? base.packGrams,
+      packCount: activeSource.packCount ?? base.packCount,
+      packsCount,
+      ...needed,
       usage: usageText,
       checked: keepChecked,
       inHome: keepHome,
-      swaps: (prev && !isStaleRestrictionName ? prev.swaps : base.swaps).map((s) => ({
-        ...s,
-      })),
+      swaps: (activeSource.swaps || base.swaps).map((s) => ({ ...s })),
     });
   }
 
-  // Append dish-specific extra ingredients (beet, peas, tvorog, oats, rice, lentils, etc.)
-  for (const [extKey, usedBy] of extraMatches.entries()) {
-    const cfg = EXTRA_PLAN_ITEMS[extKey];
-    if (!cfg) continue;
-    const prev = prevById.get(cfg.item.id);
+  // Append extra dish-specific items strictly by itemId
+  for (const ext of Object.values(EXTRA_PLAN_ITEMS)) {
+    const usedBy = usedByItemId.get(ext.id);
+    if (!usedBy || usedBy.length === 0) continue;
+
+    if (ext.id === 'ext_tvorog' && (dietType === 'vegan' || blocked.has('lactose'))) continue;
+    if (ext.id === 'ext_hummus' && blocked.has('sesame')) continue;
+    if (ext.id === 'ext_varenyky' && blocked.has('gluten')) continue;
+    if ((ext.id === 'ext_liver' || ext.id === 'ext_drumsticks') && dietType !== 'omnivore') {
+      continue;
+    }
+    if (isItemBlockedByCustomTerms(ext.name, freeTerms)) continue;
+
+    const prev = prevById.get(ext.id);
     const usageText =
-      usedBy.length === 1 ? usedBy[0] : `${usedBy.slice(0, 2).join(', ')}`;
+      usedBy.length === 1
+        ? usedBy[0]
+        : `${usedBy.slice(0, 2).join(', ')}${usedBy.length > 2 ? ` +${usedBy.length - 2}` : ''}`;
+    const activeSource = prev || ext;
+    const packsCount = computePacksCount(activeSource, ext.id);
+    const needed = computeNeededMetrics(ext.id);
+
     next.push({
-      ...cfg.item,
+      ...activeSource,
+      id: ext.id,
+      packsCount,
+      ...needed,
       usage: usageText,
       checked: prev?.checked ?? false,
       inHome: prev?.inHome ?? false,
-      swaps: cfg.item.swaps.map((s) => ({ ...s })),
+      swaps: (activeSource.swaps || ext.swaps).map((s) => ({ ...s })),
     });
   }
 
   if (includeVitamins) {
-    const allowedVitamins = filterVitaminItemsByPrefs(
-      VITAMIN_ITEMS,
-      hasRestrictions ? excludedTags : []
+    const allowedVitamins = filterVitaminItemsByPrefs(VITAMIN_ITEMS, Array.from(blocked)).filter(
+      (v) => !isItemBlockedByCustomTerms(v.name, freeTerms)
     );
+    const vitPacks = Math.max(1, Math.ceil(effectiveEaters / 2.5));
     for (const v of allowedVitamins) {
       const prev = prevById.get(v.id);
       next.push({
         ...(prev || v),
+        packsCount: vitPacks,
         checked: prev?.checked ?? false,
         inHome: prev?.inHome ?? false,
         swaps: (prev?.swaps || v.swaps).map((s) => ({ ...s })),
@@ -1525,20 +2044,23 @@ export interface PlanNutritionSummary {
   mealsPerDay: number;
   vitamins: VitaminBenefit[];
   extraVitaminsIncluded: boolean;
+  proteinBoostHint?: string;
 }
 
 export function estimatePlanNutrition(
   plan: Record<string, Partial<Record<MealSlot, string>>>,
   mealSlots: MealSlot[],
-  people: PeopleOption,
+  people: PeopleOption | number,
   includeVitamins: boolean,
   hasRestrictions: boolean,
   excludedTags: string[],
-  dietType: DietType
+  dietType: DietType,
+  portionSize: PortionSize = 'regular'
 ): PlanNutritionSummary {
   const ordered = getOrderedMealSlots(mealSlots);
   const peopleCount = getPeopleCount(people);
   const blocked = new Set(hasRestrictions ? excludedTags : []);
+  const portionMult = portionSize === 'small' ? 0.8 : portionSize === 'large' ? 1.25 : 1.0;
 
   let totalP = 0;
   let totalC = 0;
@@ -1552,18 +2074,36 @@ export function estimatePlanNutrition(
     }
   }
 
-  // Add modest protein/carbs boost when fruit/berries/nuts vitamin pack is included
   const extraNutsAllowed =
     includeVitamins && !blocked.has('nuts') && !blocked.has('peanuts');
   const vitaminProteinBonus = includeVitamins ? (extraNutsAllowed ? 5 : 2) : 0;
   const vitaminCarbsBonus = includeVitamins ? 22 : 0;
 
-  const avgProteinG = Math.round(totalP / 7 + vitaminProteinBonus);
-  const avgCarbsG = Math.round(totalC / 7 + vitaminCarbsBonus);
+  const avgProteinG = Math.round((totalP / 7 + vitaminProteinBonus) * portionMult);
+  const avgCarbsG = Math.round((totalC / 7 + vitaminCarbsBonus) * portionMult);
 
-  // Typical balanced daily adult reference norm
   const proteinNormG = 80;
   const carbsNormG = 250;
+  const proteinPct = Math.min(100, Math.round((avgProteinG / proteinNormG) * 100));
+  const carbsPct = Math.min(100, Math.round((avgCarbsG / carbsNormG) * 100));
+
+  let proteinBoostHint: string | undefined;
+  if (proteinPct < 70) {
+    const boostParts: string[] = [];
+    if (dietType === 'omnivore') {
+      boostParts.push('курицу или печень');
+    } else if (dietType === 'pescatarian' && !blocked.has('fish')) {
+      boostParts.push('филе минтая');
+    }
+    if (dietType !== 'vegan' && !blocked.has('eggs')) {
+      boostParts.push('яйца');
+    }
+    if (dietType !== 'vegan' && !blocked.has('lactose')) {
+      boostParts.push('творог');
+    }
+    boostParts.push('фасоль, чечевицу или горох');
+    proteinBoostHint = `Белка маловато (${proteinPct}% нормы). Добавьте в меню ${boostParts.slice(0, 3).join(', ')} или выберите порции «Обычные».`;
+  }
 
   const vitamins: VitaminBenefit[] = [];
   if (includeVitamins) {
@@ -1624,13 +2164,32 @@ export function estimatePlanNutrition(
     avgCarbsG,
     proteinNormG,
     carbsNormG,
-    proteinPct: Math.min(100, Math.round((avgProteinG / proteinNormG) * 100)),
-    carbsPct: Math.min(100, Math.round((avgCarbsG / carbsNormG) * 100)),
-    totalWeeklyPortions: peopleCount * ordered.length * 7,
+    proteinPct,
+    carbsPct,
+    totalWeeklyPortions: Math.round(peopleCount * ordered.length * 7),
     mealsPerDay: ordered.length,
     vitamins,
     extraVitaminsIncluded: includeVitamins,
+    proteinBoostHint,
   };
+}
+
+export function matchesDietAndExclusions(
+  dish: RussianSwipeDish,
+  dietType: DietType,
+  hasRestrictions: boolean,
+  excludedTags: string[],
+  customExclusions: string[] = [],
+  equipment: EquipmentId[] = ['stove']
+): boolean {
+  return matchesDishFilters(
+    dish,
+    dietType,
+    hasRestrictions,
+    excludedTags,
+    customExclusions,
+    equipment
+  );
 }
 
 export function findAnyRussianDish(
@@ -1662,4 +2221,52 @@ export function getAnySlotRecipeOption(
   const dayIdx = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].indexOf(dayId);
   const safeIdx = dayIdx >= 0 ? dayIdx : 0;
   return options[safeIdx % options.length];
+}
+
+/**
+ * Diet-, restriction-, and equipment-safe slot recipe resolver used by MenuView and NowRecipeView.
+ */
+export function getSafeSlotRecipeOption(
+  slot: MealSlot,
+  dishId: string | undefined,
+  dayId: string,
+  dietType: DietType,
+  hasRestrictions: boolean,
+  excludedTags: string[],
+  budget: number,
+  people: PeopleOption | number,
+  store: StoreName,
+  mealSlotsCount: number,
+  customExclusions: string[] = [],
+  equipment: EquipmentId[] = ['stove']
+): RussianSwipeDish {
+  const found = findAnyRussianDish(slot, dishId);
+  if (
+    found &&
+    matchesDietAndExclusions(
+      found,
+      dietType,
+      hasRestrictions,
+      excludedTags,
+      customExclusions,
+      equipment
+    )
+  ) {
+    return found;
+  }
+  const pool = getMatchingDishesForSlot(
+    slot,
+    dietType,
+    hasRestrictions,
+    excludedTags,
+    budget,
+    people,
+    store,
+    mealSlotsCount,
+    customExclusions,
+    equipment
+  );
+  const dayIdx = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].indexOf(dayId);
+  const safeIdx = dayIdx >= 0 ? dayIdx : 0;
+  return pool[safeIdx % pool.length];
 }

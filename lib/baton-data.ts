@@ -2,12 +2,26 @@ export const PAYWALL_ENABLED = false;
 
 export type AppView = 'start' | 'setup' | 'list' | 'menu' | 'now' | 'pay';
 
-export type PeopleOption = '1' | '2' | '3' | '4' | '5';
+export type PeopleOption = '1' | '2' | '3' | '4' | '5' | '6';
+export type PortionSize = 'small' | 'regular' | 'large';
+export type EquipmentId =
+  | 'stove'
+  | 'oven'
+  | 'microwave'
+  | 'multicooker'
+  | 'airfryer'
+  | 'blender'
+  | 'steamer'
+  | 'grill_pan';
 export type MealsPerDay = 2 | 3 | 4 | 5;
 export type MealSlot = 'breakfast' | 'lunch' | 'dinner';
 export type PrepDaysOption = '1' | '2' | '3';
+export type WeekDayId = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+export type RepeatDaysOption = 1 | 2 | 3;
+export type FreshnessStatus = 'cook' | 'fresh' | 'frozen';
 export type DietType = 'omnivore' | 'pescatarian' | 'vegetarian' | 'vegan';
 export type StoreName =
+  | 'Ашан'
   | 'Верный'
   | 'Да!'
   | 'Дикси'
@@ -15,6 +29,7 @@ export type StoreName =
   | 'Лента'
   | 'Магнит'
   | 'Маяк'
+  | 'Метро'
   | 'Монетка'
   | 'Народный'
   | 'Низкоцен'
@@ -43,6 +58,22 @@ export interface ShoppingItem {
   checked: boolean;
   inHome: boolean;
   swaps: SwapOption[];
+  /** Standard single retail pack size in grams (or count for piece items) */
+  packGrams?: number;
+  packCount?: number;
+  /** Number of retail packs computed dynamically from recipe demand */
+  packsCount?: number;
+  /** Exact total weekly grams/pieces calculated from (repeats × eaters) */
+  neededGrams?: number;
+  neededCount?: number;
+  beforeEconomy?: {
+    name: string;
+    unit: string;
+    price: number;
+    usage: string;
+    packGrams?: number;
+    packCount?: number;
+  };
 }
 
 export interface DishSwapOption {
@@ -53,7 +84,7 @@ export interface DishSwapOption {
   image: string;
   leftover: string;
   note: string;
-  ingredients: { name: string; amountBase: string }[];
+  ingredients: { itemId?: string; isPantry?: boolean; name: string; amountBase: string }[];
   steps: string[];
 }
 
@@ -70,8 +101,11 @@ export interface MenuDay {
   locked: boolean;
   isBatchRepeat?: boolean;
   repeatFrom?: string;
+  donorDayId?: WeekDayId;
+  freshnessStatus?: FreshnessStatus;
+  reheatLabel?: string;
   note: string;
-  ingredients: { name: string; amountBase: string }[];
+  ingredients: { itemId?: string; isPantry?: boolean; name: string; amountBase: string }[];
   steps: string[];
   swaps: DishSwapOption[];
 }
@@ -79,11 +113,17 @@ export interface MenuDay {
 export interface BatonState {
   view: AppView;
   people: PeopleOption;
+  adults: number;
+  children: number;
+  portionSize: PortionSize;
+  equipment: EquipmentId[];
   mealsPerDay: MealsPerDay;
   mealSlots: MealSlot[];
   store: StoreName;
   budget: number;
   prepDays: PrepDaysOption;
+  cookDays: WeekDayId[];
+  repeatDays: RepeatDaysOption;
   lunchbox: boolean;
   lunchboxCount: number;
   includeVitamins: boolean;
@@ -91,6 +131,8 @@ export interface BatonState {
   dietType: DietType;
   hasRestrictions: boolean;
   excludedTags: string[];
+  customExclusions: string[];
+  hasCompletedSetup: boolean;
   selectedPlan: PlanType;
   unlockedAll: boolean;
   activeDayId: string;
@@ -105,6 +147,7 @@ export interface BatonState {
 }
 
 export const STORE_LIST: StoreName[] = [
+  'Ашан',
   'Верный',
   'Да!',
   'Дикси',
@@ -112,6 +155,7 @@ export const STORE_LIST: StoreName[] = [
   'Лента',
   'Магнит',
   'Маяк',
+  'Метро',
   'Монетка',
   'Народный',
   'Низкоцен',
@@ -123,20 +167,21 @@ export const STORE_LIST: StoreName[] = [
   'Чижик',
 ];
 
-// Опорные коэффициенты относительно Пятёрочки (1.00 = −2% к медиане города).
-// Для 7 сетей ниже взяты из среза Shopoclick СПб (ноябрь 2026, цены на 12.11.2026).
+// Опорные коэффициенты относительно медианы по СПб (срез Shopoclick ноябрь 2026).
 export const STORE_MULTIPLIERS: Record<StoreName, number> = {
-  'Верный': 1.04, // +2% к городу (но очень выгодные СТМ: −5,2% к Ашану)
+  'Ашан': 0.96, // −4% к обычной цене по СПб · самые дешёвые СТМ (1 161 ₽)
+  'Верный': 1.04, // +2% к городу (СТМ: 1 225 ₽)
   'Да!': 0.91,
   'Дикси': 1.01, // −1% к городу
   'Доброцен': 0.88,
   'Лента': 1.34, // +31% к городу
-  'Магнит': 1.03, // +1% к городу (Магнит Семейный: −2%)
+  'Магнит': 1.03, // +1% к городу
   'Маяк': 0.87,
-  'Монетка': 0.96, // −6% к городу (самая дешёвая корзина брендов)
+  'Метро': 0.98, // −2% к обычной цене по СПб
+  'Монетка': 0.96, // −6% к городу
   'Народный': 0.85,
   'Низкоцен': 0.89,
-  'Перекрёсток': 1.04, // +2% к городу (выгодные бренды, но дорогие СТМ)
+  'Перекрёсток': 1.04, // +2% к городу
   'Победа': 0.87,
   'Пятёрочка': 1.0, // −2% к городу (база расчёта)
   'Светофор': 0.86,
@@ -181,10 +226,12 @@ export const SHOPOCLICK_SPB_NOV_2026_ITEM_PRICES: Record<
   },
   // Гречка СТМ, приведено к 800 г из цены 1 кг (раздел 5 отчёта)
   buckwheat: {
+    'Ашан': 58,
     'Дикси': 43,
     'Лента': 46,
     'Верный': 62,
     'Магнит': 65,
+    'Метро': 68,
     'Монетка': 70,
     'Пятёрочка': 83,
     'Перекрёсток': 85,
@@ -192,23 +239,89 @@ export const SHOPOCLICK_SPB_NOV_2026_ITEM_PRICES: Record<
 };
 
 export const STORE_NOTES: Record<StoreName, string> = {
-  'Верный': '+2% к городу · выгодные свои марки · срез нояб. 2026',
+  'Ашан': '−4% к обычной цене по СПб · срез нояб. 2026',
+  'Верный': '+2% к обычной цене по СПб · срез нояб. 2026',
   'Да!': 'дискаунтер · ориентир без среза Shopoclick',
   'Дикси': '−1% к обычной цене по СПб · срез нояб. 2026',
   'Доброцен': 'склад-магазин · ориентир без среза Shopoclick',
   'Лента': '+31% к обычной цене по СПб · срез нояб. 2026',
   'Магнит': '+1% к обычной цене по СПб · срез нояб. 2026',
   'Маяк': 'крупный дискаунтер · ориентир без среза Shopoclick',
+  'Метро': '−2% к обычной цене по СПб · срез нояб. 2026',
   'Монетка': '−6% к обычной цене по СПб · срез нояб. 2026',
   'Народный': 'ориентир по низким ценам · без среза Shopoclick',
   'Низкоцен': 'жёсткий дискаунтер · ориентир без среза Shopoclick',
-  'Перекрёсток': '+2% к городу · выгодные бренды, дороже СТМ · нояб. 2026',
+  'Перекрёсток': '+2% к обычной цене по СПб · срез нояб. 2026',
   'Победа': 'продсклад · ориентир без среза Shopoclick',
   'Пятёрочка': '−2% к обычной цене по СПб · срез нояб. 2026',
   'Светофор': 'крупные фасовки · ориентир без среза Shopoclick',
   'Семишагофф': 'ультрабюджетный формат · ориентир без среза Shopoclick',
   'Чижик': 'жёсткий дискаунтер · ориентир без среза Shopoclick',
 };
+
+export const EQUIPMENT_OPTIONS: { id: EquipmentId; label: string }[] = [
+  { id: 'stove', label: 'Плита' },
+  { id: 'oven', label: 'Духовка' },
+  { id: 'microwave', label: 'Микроволновка' },
+  { id: 'multicooker', label: 'Мультиварка' },
+  { id: 'airfryer', label: 'Аэрогриль' },
+  { id: 'blender', label: 'Блендер' },
+  { id: 'steamer', label: 'Пароварка' },
+  { id: 'grill_pan', label: 'Сковорода-гриль' },
+];
+
+export const PORTION_SIZE_OPTIONS: {
+  id: PortionSize;
+  label: string;
+  mult: number;
+  hint: string;
+}[] = [
+  { id: 'small', label: 'Меньше', mult: 0.8, hint: '×0,8' },
+  { id: 'regular', label: 'Обычные', mult: 1.0, hint: '×1' },
+  { id: 'large', label: 'Больше', mult: 1.25, hint: '×1,25' },
+];
+
+export function normalizeEquipment(raw: unknown): EquipmentId[] {
+  const valid = new Set<EquipmentId>(EQUIPMENT_OPTIONS.map((o) => o.id));
+  if (Array.isArray(raw)) {
+    const filtered = raw.filter(
+      (id): id is EquipmentId => typeof id === 'string' && valid.has(id as EquipmentId)
+    );
+    if (filtered.length > 0) return Array.from(new Set(filtered));
+  }
+  return ['stove'];
+}
+
+export function normalizePortionSize(raw: unknown): PortionSize {
+  if (raw === 'small' || raw === 'regular' || raw === 'large') return raw;
+  return 'regular';
+}
+
+export function normalizeAdults(raw: unknown, fallback = 2): number {
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    return Math.min(6, Math.max(1, Math.round(raw)));
+  }
+  return fallback;
+}
+
+export function normalizeChildren(raw: unknown, fallback = 0): number {
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    return Math.min(6, Math.max(0, Math.round(raw)));
+  }
+  return fallback;
+}
+
+export function normalizeCustomExclusions(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  return Array.from(
+    new Set(
+      raw
+        .filter((x): x is string => typeof x === 'string')
+        .map((x) => x.trim().toLowerCase())
+        .filter((x) => x.length >= 2)
+    )
+  );
+}
 
 export const PANTRY_OPTIONS: string[] = [
   'Соль и перец',
@@ -317,19 +430,66 @@ export function getExclusionLabel(id: string): string {
   return ALL_EXCLUSION_OPTIONS.find((o) => o.id === id)?.label || id;
 }
 
+const CUSTOM_EXCLUSION_SYNONYMS: { keywords: string[]; tagId: string }[] = [
+  { keywords: ['молоко', 'молоч', 'лактоз', 'сметан', 'творог', 'кефир', 'сыр', 'сливк', 'йогурт', 'масло сливоч'], tagId: 'lactose' },
+  { keywords: ['яйц', 'яич'], tagId: 'eggs' },
+  { keywords: ['рыб', 'минта', 'путасс', 'лосос', 'треск', 'горбуш', 'сельдь', 'скумбр'], tagId: 'fish' },
+  { keywords: ['свин', 'бекон', 'сало', 'ветчин'], tagId: 'pork' },
+  { keywords: ['говяд', 'телят', 'красн'], tagId: 'red_meat' },
+  { keywords: ['глютен', 'пшениц', 'батон', 'мука', 'хлеб', 'макарон', 'вареник'], tagId: 'gluten' },
+  { keywords: ['лук'], tagId: 'onion' },
+  { keywords: ['чеснок'], tagId: 'garlic' },
+  { keywords: ['орех', 'миндал', 'грецк', 'фундук', 'кешью'], tagId: 'nuts' },
+  { keywords: ['арахис'], tagId: 'peanuts' },
+  { keywords: ['кунжут', 'тахин', 'хумус'], tagId: 'sesame' },
+  { keywords: ['цитрус', 'лимон', 'апельсин', 'мандарин', 'грейпфрут'], tagId: 'citrus' },
+  { keywords: ['мед', 'мёд'], tagId: 'honey' },
+  { keywords: ['гриб', 'шампиньон'], tagId: 'mushrooms' },
+  { keywords: ['соя', 'соев', 'тофу'], tagId: 'soy' },
+  { keywords: ['кревет', 'кальмар', 'миди', 'морепрод'], tagId: 'seafood' },
+];
+
+export function resolveEffectiveExclusions(
+  excludedTags: string[],
+  customExclusions: string[] = []
+): { tagIds: string[]; freeTerms: string[] } {
+  const tagSet = new Set<string>(excludedTags);
+  const freeTerms: string[] = [];
+
+  for (const raw of customExclusions) {
+    const term = raw.trim().toLowerCase();
+    if (term.length < 2) continue;
+    freeTerms.push(term);
+    for (const entry of CUSTOM_EXCLUSION_SYNONYMS) {
+      if (entry.keywords.some((kw) => term.includes(kw) || kw.includes(term))) {
+        tagSet.add(entry.tagId);
+      }
+    }
+  }
+
+  return { tagIds: Array.from(tagSet), freeTerms };
+}
+
 export function formatPreferencesSummary(
   dietType: DietType,
   hasRestrictions: boolean,
-  excludedTags: string[]
+  excludedTags: string[],
+  customExclusions: string[] = []
 ): string | null {
   const parts: string[] = [];
   if (dietType !== 'omnivore') {
     parts.push(getDietLabel(dietType));
   }
-  if (hasRestrictions && excludedTags.length > 0) {
-    const names = excludedTags.slice(0, 4).map(getExclusionLabel);
-    const tail = excludedTags.length > 4 ? ` +${excludedTags.length - 4}` : '';
-    parts.push(`Без: ${names.join(', ')}${tail}`);
+  const hasAny =
+    (hasRestrictions && excludedTags.length > 0) || customExclusions.length > 0;
+  if (hasAny) {
+    const tagNames = hasRestrictions ? excludedTags.map(getExclusionLabel) : [];
+    const combined = Array.from(new Set([...tagNames, ...customExclusions]));
+    const shown = combined.slice(0, 4);
+    const tail = combined.length > 4 ? ` +${combined.length - 4}` : '';
+    if (shown.length > 0) {
+      parts.push(`Без: ${shown.join(', ')}${tail}`);
+    }
   }
   return parts.length > 0 ? parts.join(' · ') : null;
 }
@@ -523,23 +683,24 @@ export const INITIAL_SHOPPING_ITEMS: ShoppingItem[] = [
   {
     id: 'mince',
     name: 'Фарш домашний (свинина и говядина)',
-    unit: '800 г',
+    unit: '400 г',
+    packGrams: 400,
     dept: 'Мясо и рыба',
-    price: 389,
-    usage: 'котлеты на 2 ужина и контейнер',
+    price: 195,
+    usage: 'котлеты и макароны по-флотски',
     checked: false,
     inHome: false,
     swaps: [
       {
         name: 'Фарш из куриного бедра',
-        unit: '800 г',
-        price: 319,
-        note: 'нежнее и дешевле на 70 ₽',
+        unit: '400 г',
+        price: 160,
+        note: 'нежнее и дешевле',
       },
       {
         name: 'Фарш из индейки',
-        unit: '700 г',
-        price: 379,
+        unit: '400 г',
+        price: 190,
         note: 'постнее, подходит для котлет',
       },
     ],
@@ -547,23 +708,24 @@ export const INITIAL_SHOPPING_ITEMS: ShoppingItem[] = [
   {
     id: 'chicken',
     name: 'Филе куриной грудки',
-    unit: '1 кг',
+    unit: '500 г',
+    packGrams: 500,
     dept: 'Мясо и рыба',
-    price: 369,
-    usage: 'паста с курицей и щи',
+    price: 185,
+    usage: 'паста, плов или куриные щи',
     checked: false,
     inHome: false,
     swaps: [
       {
         name: 'Филе куриного бедра без кости',
-        unit: '1 кг',
-        price: 349,
+        unit: '500 г',
+        price: 175,
         note: 'сочнее в пасте и супе',
       },
       {
         name: 'Голень куриная',
-        unit: '1,2 кг',
-        price: 279,
+        unit: '600 г',
+        price: 140,
         note: 'наваристый бульон для супа',
       },
     ],
@@ -571,24 +733,25 @@ export const INITIAL_SHOPPING_ITEMS: ShoppingItem[] = [
   {
     id: 'fish',
     name: 'Филе минтая замороженное',
-    unit: '800 г',
+    unit: '400 г',
+    packGrams: 400,
     dept: 'Мясо и рыба',
-    price: 319,
-    usage: 'запечённая рыба с картошкой',
+    price: 160,
+    usage: 'запечённая рыба, уха или сковорода',
     checked: false,
     inHome: false,
     swaps: [
       {
         name: 'Филе хека',
-        unit: '750 г',
-        price: 329,
+        unit: '400 г',
+        price: 170,
         note: 'мягкий вкус, почти без костей',
       },
       {
-        name: 'Куриная грудка (если не едите рыбу)',
-        unit: '700 г',
-        price: 269,
-        note: 'быстрая замена без роста чека',
+        name: 'Путассу тушка',
+        unit: '500 г',
+        price: 115,
+        note: 'выгоднее без потери белка',
       },
     ],
   },
@@ -596,9 +759,10 @@ export const INITIAL_SHOPPING_ITEMS: ShoppingItem[] = [
     id: 'buckwheat',
     name: 'Гречка ядрица',
     unit: '800 г',
+    packGrams: 800,
     dept: 'Крупы и бакалея',
     price: 83,
-    usage: 'гарнир к котлетам на 2 дня',
+    usage: 'гарнир к котлетам или каша',
     checked: false,
     inHome: false,
     swaps: [
@@ -609,10 +773,10 @@ export const INITIAL_SHOPPING_ITEMS: ShoppingItem[] = [
         note: 'хорошо хранится в контейнере',
       },
       {
-        name: 'Булгур',
-        unit: '500 г',
-        price: 99,
-        note: 'варится за 12 минут',
+        name: 'Перловка или ячка',
+        unit: '800 г',
+        price: 55,
+        note: 'сытная бюджетная замена',
       },
     ],
   },
@@ -620,9 +784,10 @@ export const INITIAL_SHOPPING_ITEMS: ShoppingItem[] = [
     id: 'pasta',
     name: 'Макароны перья (твёрдые сорта)',
     unit: '450 г',
+    packGrams: 450,
     dept: 'Крупы и бакалея',
     price: 70,
-    usage: 'быстрая паста с курицей',
+    usage: 'быстрая паста на обед и ужин',
     checked: false,
     inHome: false,
     swaps: [
@@ -637,10 +802,11 @@ export const INITIAL_SHOPPING_ITEMS: ShoppingItem[] = [
   {
     id: 'potato',
     name: 'Картофель',
-    unit: '2 кг',
+    unit: '1 кг',
+    packGrams: 1000,
     dept: 'Овощи и зелень',
-    price: 118,
-    usage: 'в щи и к запечённой рыбе',
+    price: 59,
+    usage: 'в суп, пюре и к запечённой рыбе',
     checked: false,
     inHome: false,
     swaps: [],
@@ -648,9 +814,10 @@ export const INITIAL_SHOPPING_ITEMS: ShoppingItem[] = [
   {
     id: 'onion_carrot',
     name: 'Лук репчатый и морковь',
-    unit: '1 кг',
+    unit: '500 г',
+    packGrams: 500,
     dept: 'Овощи и зелень',
-    price: 74,
+    price: 37,
     usage: 'в фарш, пасту и зажарку для супа',
     checked: false,
     inHome: false,
@@ -659,17 +826,18 @@ export const INITIAL_SHOPPING_ITEMS: ShoppingItem[] = [
   {
     id: 'cabbage',
     name: 'Капуста белокочанная',
-    unit: '1,2 кг',
+    unit: '600 г',
+    packGrams: 600,
     dept: 'Овощи и зелень',
-    price: 62,
-    usage: 'основа щей и свежий салат',
+    price: 31,
+    usage: 'основа щей и тушёных овощей',
     checked: false,
     inHome: false,
     swaps: [
       {
         name: 'Пекинская капуста',
-        unit: '800 г',
-        price: 119,
+        unit: '500 г',
+        price: 79,
         note: 'мягче для свежего салата',
       },
     ],
@@ -677,17 +845,18 @@ export const INITIAL_SHOPPING_ITEMS: ShoppingItem[] = [
   {
     id: 'cucumber_tomato',
     name: 'Огурцы и помидоры черри',
-    unit: '700 г',
+    unit: '350 г',
+    packGrams: 350,
     dept: 'Овощи и зелень',
-    price: 239,
+    price: 119,
     usage: 'свежая нарезка и ссобойки',
     checked: false,
     inHome: false,
     swaps: [
       {
         name: 'Огурцы среднеплодные',
-        unit: '600 г',
-        price: 139,
+        unit: '400 г',
+        price: 75,
         note: 'выгоднее зимой',
       },
     ],
@@ -696,6 +865,7 @@ export const INITIAL_SHOPPING_ITEMS: ShoppingItem[] = [
     id: 'dill',
     name: 'Укроп и петрушка',
     unit: '1 пучок',
+    packCount: 1,
     dept: 'Овощи и зелень',
     price: 49,
     usage: 'к гарниру, рыбе и супу',
@@ -707,6 +877,7 @@ export const INITIAL_SHOPPING_ITEMS: ShoppingItem[] = [
     id: 'eggs',
     name: 'Яйца куриные С1',
     unit: '10 шт',
+    packCount: 10,
     dept: 'Молочное и яйца',
     price: 120,
     usage: 'в котлеты и быстрые завтраки',
@@ -718,6 +889,7 @@ export const INITIAL_SHOPPING_ITEMS: ShoppingItem[] = [
     id: 'sourcream',
     name: 'Сметана 15%',
     unit: '300 г',
+    packGrams: 300,
     dept: 'Молочное и яйца',
     price: 100,
     usage: 'в соус для пасты и к щам',
@@ -734,10 +906,11 @@ export const INITIAL_SHOPPING_ITEMS: ShoppingItem[] = [
   },
   {
     id: 'bread',
-    name: 'Батон нарезной и ржаной хлеб',
-    unit: '2 шт',
+    name: 'Батон нарезной или ржаной хлеб',
+    unit: '1 шт',
+    packCount: 1,
     dept: 'Хлеб',
-    price: 108,
+    price: 54,
     usage: 'к супу и на утренние бутерброды',
     checked: false,
     inHome: false,
@@ -1025,107 +1198,529 @@ export function formatPlusRub(num: number): string {
 
 export const ECONOMY_SWAPS: Record<
   string,
-  { name: string; unit: string; price: number; usage: string }
+  {
+    name: string;
+    unit: string;
+    price: number;
+    usage: string;
+    shortLabel: string;
+    packGrams?: number;
+    packCount?: number;
+  }
 > = {
   mince: {
     name: 'Куриная печень и сердечки (субпродукты)',
-    unit: '900 г',
-    price: 219,
-    usage: 'сытное тушение с гречкой и луком на 2–3 дня',
+    unit: '450 г',
+    packGrams: 450,
+    price: 105,
+    usage: 'сытное тушение с гречкой и луком',
+    shortLabel: 'фарш → субпродукты',
   },
   chicken: {
     name: 'Окорочка и голень куриная',
-    unit: '1,2 кг',
-    price: 239,
-    usage: 'наваристый суп и запекание в духовке',
+    unit: '600 г',
+    packGrams: 600,
+    price: 115,
+    usage: 'наваристый суп и горячее',
+    shortLabel: 'грудка → голень/окорочка',
   },
   fish: {
     name: 'Филе куриного бедра (вместо рыбы)',
-    unit: '800 г',
-    price: 229,
+    unit: '400 г',
+    packGrams: 400,
+    price: 109,
     usage: 'сытный ужин с картошкой без переплаты',
+    shortLabel: 'рыба → куриное бедро',
+  },
+  ext_drumsticks: {
+    name: 'Куриные крылья или суповой набор',
+    unit: '600 г',
+    packGrams: 600,
+    price: 85,
+    usage: 'наваристый бульон и запекание с картошкой',
+    shortLabel: 'голень → крылья',
+  },
+  ext_tvorog: {
+    name: 'Творог 5% эконом (СТМ)',
+    unit: '350 г',
+    packGrams: 350,
+    price: 75,
+    usage: 'на домашние сырники',
+    shortLabel: 'творог → СТМ-творог',
+  },
+  ext_hummus: {
+    name: 'Паштет из фасоли или гороха',
+    unit: '200 г',
+    packGrams: 200,
+    price: 69,
+    usage: 'на утренние хлебцы',
+    shortLabel: 'хумус → бобовый паштет',
   },
   cucumber_tomato: {
     name: 'Сезонные овощи: морковь, свёкла и капуста',
-    unit: '1,5 кг',
-    price: 94,
+    unit: '750 г',
+    packGrams: 750,
+    price: 47,
     usage: 'хрустящие салаты и витамины на всю неделю',
+    shortLabel: 'черри/огурцы → сезонные овощи',
+  },
+  sourcream: {
+    name: 'Кефир 2,5% или сметана 15% (СТМ)',
+    unit: '300 г',
+    packGrams: 300,
+    price: 74,
+    usage: 'в соус и к щам',
+    shortLabel: 'сметана → СТМ/кефир',
+  },
+  vit_nuts: {
+    name: 'Арахис жареный или семечки',
+    unit: '200 г',
+    packGrams: 200,
+    price: 99,
+    usage: 'по горсти в день на перекус',
+    shortLabel: 'орехи → арахис/семечки',
   },
 };
 
-export const ECONOMY_SWAP_SUMMARY: { from: string; to: string }[] = [
-  { from: 'Мясо и рыба', to: 'Курица и субпродукты' },
-  { from: 'Черри и огурцы', to: 'Сезонные овощи' },
-  { from: 'Сложные гарниры', to: 'Гречка, рис, картофель' },
-];
+export function getEffectiveEatersFactor(
+  adults: number,
+  children: number,
+  portionSize: PortionSize = 'regular'
+): number {
+  const base = Math.max(0.5, adults + children * 0.5);
+  const mult = portionSize === 'small' ? 0.8 : portionSize === 'large' ? 1.25 : 1.0;
+  return Math.round(base * mult * 100) / 100;
+}
+
+export function getBasketPeopleMultiplier(people: PeopleOption | number): number {
+  const count = typeof people === 'number' ? people : getPeopleCount(people);
+  if (count <= 0.85) return 0.55;
+  if (count <= 1.25) return 0.65;
+  if (count <= 2.1) return 1.0;
+  return Math.max(0.55, Math.round((count / 2) * 100) / 100);
+}
+
+export function formatPackUnitDisplay(item: ShoppingItem): string {
+  const packs = Math.max(1, item.packsCount || 1);
+  if (item.packGrams && item.packGrams > 0) {
+    const totalG = item.packGrams * packs;
+    const totalStr =
+      totalG >= 1000
+        ? `${(Math.round((totalG / 1000) * 10) / 10).toString().replace('.', ',')} кг`
+        : `${totalG} г`;
+    const basePackDisplay = packs > 1 ? `${totalStr} (${packs} уп.)` : totalStr;
+    if (
+      typeof item.neededGrams === 'number' &&
+      item.neededGrams > 0 &&
+      Math.abs(item.neededGrams - totalG) >= 40
+    ) {
+      const needStr =
+        item.neededGrams >= 1000
+          ? `${(Math.round((item.neededGrams / 1000) * 10) / 10).toString().replace('.', ',')} кг`
+          : `${Math.round(item.neededGrams)} г`;
+      return `${basePackDisplay} · по рецептам ~${needStr}`;
+    }
+    return basePackDisplay;
+  }
+  if (item.packCount && item.packCount > 0) {
+    const totalCnt = item.packCount * packs;
+    const needSuffix =
+      typeof item.neededCount === 'number' &&
+      item.neededCount > 0 &&
+      item.neededCount < totalCnt
+        ? ` · по рецептам ${Math.round(item.neededCount)} шт`
+        : '';
+    if (item.unit.includes('пуч')) {
+      const lbl =
+        totalCnt === 1 ? 'пучок' : totalCnt >= 2 && totalCnt <= 4 ? 'пучка' : 'пучков';
+      return `${totalCnt} ${lbl}${needSuffix}`;
+    }
+    if (item.unit.includes('банк')) {
+      const lbl =
+        totalCnt === 1 ? 'банка' : totalCnt >= 2 && totalCnt <= 4 ? 'банки' : 'банок';
+      return `${totalCnt} ${lbl}`;
+    }
+    if (item.unit.includes('уп')) {
+      return `${totalCnt} уп.`;
+    }
+    const baseCountDisplay =
+      packs > 1 && item.packCount > 1
+        ? `${totalCnt} шт (${packs} уп.)`
+        : `${totalCnt} шт`;
+    return `${baseCountDisplay}${needSuffix}`;
+  }
+  return item.unit;
+}
+
+export function formatScaledItemUnit(
+  unit: string,
+  people: PeopleOption | number,
+  item?: ShoppingItem
+): string {
+  if (item && typeof item.packsCount === 'number' && (item.packGrams || item.packCount)) {
+    return formatPackUnitDisplay(item);
+  }
+  const count = typeof people === 'number' ? people : getPeopleCount(people);
+  if (Math.abs(count - 2) < 0.05) return unit;
+  const mult = getBasketPeopleMultiplier(count);
+
+  return unit.replace(
+    /(\d+(?:[.,]\d+)?)\s*(кг|г|шт|пучок|пучка|пучков|банка|банки|банок|уп\.?)/gi,
+    (_full, rawNum: string, rawUnit: string) => {
+      const val = parseFloat(rawNum.replace(',', '.'));
+      if (Number.isNaN(val)) return `${rawNum} ${rawUnit}`;
+      const lower = rawUnit.toLowerCase();
+
+      if (lower === 'шт') {
+        const scaled = Math.max(1, Math.round(val * mult));
+        return `${scaled} шт`;
+      }
+      if (lower.startsWith('пуч')) {
+        const scaled = Math.max(1, Math.round(val * mult));
+        const lbl =
+          scaled === 1 ? 'пучок' : scaled >= 2 && scaled <= 4 ? 'пучка' : 'пучков';
+        return `${scaled} ${lbl}`;
+      }
+      if (lower.startsWith('банк')) {
+        const scaled = Math.max(1, Math.round(val * mult));
+        const lbl =
+          scaled === 1 ? 'банка' : scaled >= 2 && scaled <= 4 ? 'банки' : 'банок';
+        return `${scaled} ${lbl}`;
+      }
+      if (lower.startsWith('уп')) {
+        const scaled = Math.max(1, Math.round(val * mult));
+        return `${scaled} уп.`;
+      }
+      if (lower === 'кг') {
+        const scaled = Math.max(0.5, Math.round(val * mult * 2) / 2);
+        return `${scaled.toString().replace('.', ',')} кг`;
+      }
+      const grams = Math.max(100, Math.round((val * mult) / 50) * 50);
+      if (grams >= 1000) {
+        const kg = Math.round((grams / 1000) * 10) / 10;
+        return `${kg.toString().replace('.', ',')} кг`;
+      }
+      return `${grams} г`;
+    }
+  );
+}
+
+export function getEffectiveEconomySwap(
+  item: ShoppingItem,
+  dietType: DietType = 'omnivore',
+  blockedTags: Set<string> = new Set()
+): {
+  name: string;
+  unit: string;
+  price: number;
+  usage: string;
+  shortLabel: string;
+  packGrams?: number;
+  packCount?: number;
+} | null {
+  if (item.id === 'fish' && dietType === 'pescatarian') {
+    return {
+      name: 'Путассу или минтай тушка (вместо филе)',
+      unit: '450 г',
+      packGrams: 450,
+      price: 99,
+      usage: 'бюджетная рыба для ухи и запекания',
+      shortLabel: 'филе рыбы → тушка',
+    };
+  }
+  if (
+    item.id === 'sourcream' &&
+    (item.name.includes('безлактоз') || item.name.includes('растительн'))
+  ) {
+    return null;
+  }
+  if (item.id === 'vit_nuts' && (blockedTags.has('nuts') || blockedTags.has('peanuts'))) {
+    return null;
+  }
+  if (item.id === 'cucumber_tomato' && blockedTags.has('onion')) {
+    return {
+      name: 'Морковь, свёкла и капуста (без лука)',
+      unit: '750 г',
+      packGrams: 750,
+      price: 49,
+      usage: 'свежие салаты и овощи',
+      shortLabel: 'черри/огурцы → корнеплоды',
+    };
+  }
+  return ECONOMY_SWAPS[item.id] || null;
+}
 
 export function getEconomySwapSavings(
   store: StoreName,
-  items?: ShoppingItem[]
+  items?: ShoppingItem[],
+  people: PeopleOption | number = 2,
+  dietType: DietType = 'omnivore',
+  excludedTags: string[] = []
 ): number {
-  const baseById = new Map(INITIAL_SHOPPING_ITEMS.map((i) => [i.id, i]));
+  const blocked = new Set(excludedTags);
   const source = items ? items.filter((i) => !i.inHome) : INITIAL_SHOPPING_ITEMS;
   return source.reduce((sum, item) => {
-    const swap = ECONOMY_SWAPS[item.id];
-    const base = baseById.get(item.id);
-    if (!swap || !base) return sum;
-    const oldPrice = getItemPriceForStore(base, store);
+    const swap = getEffectiveEconomySwap(item, dietType, blocked);
+    if (!swap) return sum;
+    if (item.beforeEconomy) {
+      const priorPrice = getItemPriceForStore(
+        { ...item, ...item.beforeEconomy },
+        store,
+        people
+      );
+      const currPrice = getItemPriceForStore(item, store, people);
+      return sum + Math.max(0, priorPrice - currPrice);
+    }
+    const oldPrice = getItemPriceForStore(item, store, people);
     const newPrice = getItemPriceForStore(
-      { ...item, name: swap.name, unit: swap.unit, price: swap.price, usage: swap.usage },
-      store
+      {
+        ...item,
+        name: swap.name,
+        unit: swap.unit,
+        price: swap.price,
+        usage: swap.usage,
+        packGrams: swap.packGrams ?? item.packGrams,
+        packCount: swap.packCount ?? item.packCount,
+      },
+      store,
+      people
     );
     return sum + Math.max(0, oldPrice - newPrice);
   }, 0);
 }
 
-export function applyEconomyMode(items: ShoppingItem[]): ShoppingItem[] {
+export function getEligibleEconomyDescriptions(
+  items: ShoppingItem[],
+  store: StoreName,
+  people: PeopleOption | number,
+  dietType: DietType = 'omnivore',
+  excludedTags: string[] = []
+): { id: string; label: string; savings: number }[] {
+  const blocked = new Set(excludedTags);
+  const result: { id: string; label: string; savings: number }[] = [];
+  for (const item of items) {
+    if (item.inHome) continue;
+    const swap = getEffectiveEconomySwap(item, dietType, blocked);
+    if (!swap) continue;
+    const oldPrice = item.beforeEconomy
+      ? getItemPriceForStore({ ...item, ...item.beforeEconomy }, store, people)
+      : getItemPriceForStore(item, store, people);
+    const newPrice = item.beforeEconomy
+      ? getItemPriceForStore(item, store, people)
+      : getItemPriceForStore(
+          {
+            ...item,
+            name: swap.name,
+            unit: swap.unit,
+            price: swap.price,
+            usage: swap.usage,
+            packGrams: swap.packGrams ?? item.packGrams,
+            packCount: swap.packCount ?? item.packCount,
+          },
+          store,
+          people
+        );
+    const diff = oldPrice - newPrice;
+    if (diff > 0) {
+      result.push({ id: item.id, label: swap.shortLabel, savings: diff });
+    }
+  }
+  return result.sort((a, b) => b.savings - a.savings);
+}
+
+export function applyEconomyMode(
+  items: ShoppingItem[],
+  dietType: DietType = 'omnivore',
+  excludedTags: string[] = []
+): ShoppingItem[] {
+  const blocked = new Set(excludedTags);
   return items.map((item) => {
-    const swap = ECONOMY_SWAPS[item.id];
+    const swap = getEffectiveEconomySwap(item, dietType, blocked);
     if (!swap) return item;
+    if (item.name === swap.name || item.price <= swap.price) return item;
     return {
       ...item,
+      beforeEconomy: item.beforeEconomy || {
+        name: item.name,
+        unit: item.unit,
+        price: item.price,
+        usage: item.usage,
+        packGrams: item.packGrams,
+        packCount: item.packCount,
+      },
       name: swap.name,
       unit: swap.unit,
       price: swap.price,
       usage: swap.usage,
+      packGrams: swap.packGrams ?? item.packGrams,
+      packCount: swap.packCount ?? item.packCount,
     };
   });
+}
+
+/**
+ * Applies economy swaps strictly in descending order of ruble savings
+ * until the total basket drops to or below targetBudget (or swaps run out).
+ */
+export function applyEconomySwapsToBudget(
+  items: ShoppingItem[],
+  targetBudget: number,
+  store: StoreName,
+  people: PeopleOption | number,
+  dietType: DietType = 'omnivore',
+  excludedTags: string[] = []
+): { items: ShoppingItem[]; appliedCount: number } {
+  const blocked = new Set(excludedTags);
+  let working = items.map((i) => ({ ...i }));
+  const calcTotal = (arr: ShoppingItem[]) =>
+    arr
+      .filter((i) => !i.inHome)
+      .reduce((sum, i) => sum + getItemPriceForStore(i, store, people), 0);
+
+  if (calcTotal(working) <= targetBudget) {
+    return { items: working, appliedCount: 0 };
+  }
+
+  const candidates = working
+    .map((item, idx) => {
+      if (item.inHome) return null;
+      const swap = getEffectiveEconomySwap(item, dietType, blocked);
+      if (!swap || item.name === swap.name || item.price <= swap.price) return null;
+      const before = getItemPriceForStore(item, store, people);
+      const after = getItemPriceForStore(
+        {
+          ...item,
+          name: swap.name,
+          unit: swap.unit,
+          price: swap.price,
+          usage: swap.usage,
+          packGrams: swap.packGrams ?? item.packGrams,
+          packCount: swap.packCount ?? item.packCount,
+        },
+        store,
+        people
+      );
+      const savings = before - after;
+      return savings > 0 ? { idx, swap, savings } : null;
+    })
+    .filter(
+      (c): c is { idx: number; swap: NonNullable<ReturnType<typeof getEffectiveEconomySwap>>; savings: number } =>
+        Boolean(c)
+    )
+    .sort((a, b) => b.savings - a.savings);
+
+  let appliedCount = 0;
+  for (const cand of candidates) {
+    if (calcTotal(working) <= targetBudget) break;
+    const orig = working[cand.idx];
+    working = working.map((it, idx) =>
+      idx === cand.idx
+        ? {
+            ...orig,
+            beforeEconomy: orig.beforeEconomy || {
+              name: orig.name,
+              unit: orig.unit,
+              price: orig.price,
+              usage: orig.usage,
+              packGrams: orig.packGrams,
+              packCount: orig.packCount,
+            },
+            name: cand.swap.name,
+            unit: cand.swap.unit,
+            price: cand.swap.price,
+            usage: cand.swap.usage,
+            packGrams: cand.swap.packGrams ?? orig.packGrams,
+            packCount: cand.swap.packCount ?? orig.packCount,
+          }
+        : it
+    );
+    appliedCount += 1;
+  }
+
+  return { items: working, appliedCount };
 }
 
 export function restoreStandardItems(items: ShoppingItem[]): ShoppingItem[] {
   const baseById = new Map(INITIAL_SHOPPING_ITEMS.map((i) => [i.id, i]));
   return items.map((item) => {
+    if (item.beforeEconomy) {
+      const prev = item.beforeEconomy;
+      return {
+        ...item,
+        name: prev.name,
+        unit: prev.unit,
+        price: prev.price,
+        usage: prev.usage,
+        packGrams: prev.packGrams ?? item.packGrams,
+        packCount: prev.packCount ?? item.packCount,
+        beforeEconomy: undefined,
+      };
+    }
+    const swap = ECONOMY_SWAPS[item.id];
     const base = baseById.get(item.id);
-    if (!base || !ECONOMY_SWAPS[item.id]) return item;
-    return {
-      ...item,
-      name: base.name,
-      unit: base.unit,
-      price: base.price,
-      usage: base.usage,
-    };
+    if (swap && base && item.name === swap.name) {
+      return {
+        ...item,
+        name: base.name,
+        unit: base.unit,
+        price: base.price,
+        usage: base.usage,
+        packGrams: base.packGrams,
+        packCount: base.packCount,
+        beforeEconomy: undefined,
+      };
+    }
+    return item;
   });
 }
 
-export function getItemPriceForStore(item: ShoppingItem, store: StoreName): number {
+export function getItemPriceForStore(
+  item: ShoppingItem,
+  store: StoreName,
+  people: PeopleOption | number = 2
+): number {
   const defaultItem = INITIAL_SHOPPING_ITEMS.find((i) => i.id === item.id);
   const isOriginalSku = defaultItem && defaultItem.name === item.name;
+  let singlePackPrice: number;
   if (isOriginalSku) {
     const exact = SHOPOCLICK_SPB_NOV_2026_ITEM_PRICES[item.id]?.[store];
-    if (typeof exact === 'number') return exact;
+    if (typeof exact === 'number') {
+      singlePackPrice = exact;
+    } else {
+      singlePackPrice = item.price * (STORE_MULTIPLIERS[store] || 1);
+    }
+  } else {
+    singlePackPrice = item.price * (STORE_MULTIPLIERS[store] || 1);
   }
-  const mult = STORE_MULTIPLIERS[store] || 1;
-  return Math.round(item.price * mult);
+  if (typeof item.packsCount === 'number' && item.packsCount >= 1) {
+    return Math.max(15, Math.round(singlePackPrice * item.packsCount));
+  }
+  const peopleMult = getBasketPeopleMultiplier(people);
+  return Math.max(15, Math.round(singlePackPrice * peopleMult));
 }
 
-export function getActualSwapSavings(items: ShoppingItem[], store: StoreName): number {
+export function getActualSwapSavings(
+  items: ShoppingItem[],
+  store: StoreName,
+  people: PeopleOption | number = 2
+): number {
   const baseById = new Map(INITIAL_SHOPPING_ITEMS.map((i) => [i.id, i]));
   return items.reduce((sum, item) => {
     if (item.inHome) return sum;
+    if (item.beforeEconomy) {
+      const priorPrice = getItemPriceForStore(
+        { ...item, ...item.beforeEconomy },
+        store,
+        people
+      );
+      const currPrice = getItemPriceForStore(item, store, people);
+      const diff = priorPrice - currPrice;
+      return diff > 0 ? sum + diff : sum;
+    }
     const base = baseById.get(item.id);
     if (!base) return sum;
-    const basePrice = getItemPriceForStore(base, store);
-    const currentPrice = getItemPriceForStore(item, store);
+    const basePrice = getItemPriceForStore({ ...base, packsCount: item.packsCount }, store, people);
+    const currentPrice = getItemPriceForStore(item, store, people);
     const diff = basePrice - currentPrice;
     return diff > 0 ? sum + diff : sum;
   }, 0);
@@ -1136,6 +1731,7 @@ export const VITAMIN_ITEMS: ShoppingItem[] = [
     id: 'vit_fruits',
     name: 'Сезонные фрукты (яблоки и бананы)',
     unit: '1,2 кг',
+    packGrams: 1200,
     dept: 'Витамины: фрукты, ягоды, орехи',
     price: 189,
     usage: 'перекус с собой и детям',
@@ -1154,6 +1750,7 @@ export const VITAMIN_ITEMS: ShoppingItem[] = [
     id: 'vit_berries',
     name: 'Ягоды замороженные (смородина или вишня)',
     unit: '400 г',
+    packGrams: 400,
     dept: 'Витамины: фрукты, ягоды, орехи',
     price: 169,
     usage: 'в утреннюю кашу, творог или чай',
@@ -1172,6 +1769,7 @@ export const VITAMIN_ITEMS: ShoppingItem[] = [
     id: 'vit_nuts',
     name: 'Орехи (грецкий или миндаль)',
     unit: '150 г',
+    packGrams: 150,
     dept: 'Витамины: фрукты, ягоды, орехи',
     price: 179,
     usage: 'по горсти в день на перекус',
@@ -1190,6 +1788,7 @@ export const VITAMIN_ITEMS: ShoppingItem[] = [
     id: 'vit_citrus',
     name: 'Лимоны и мандарины',
     unit: '600 г',
+    packGrams: 600,
     dept: 'Витамины: фрукты, ягоды, орехи',
     price: 149,
     usage: 'к рыбе, в воду и чай',
@@ -1202,30 +1801,54 @@ export const VITAMIN_ITEMS: ShoppingItem[] = [
 export const VITAMIN_ITEM_IDS = new Set(VITAMIN_ITEMS.map((v) => v.id));
 
 export function normalizePeopleOption(raw: unknown): PeopleOption {
-  if (raw === '1' || raw === '2' || raw === '3' || raw === '4' || raw === '5') {
+  if (
+    raw === '1' ||
+    raw === '2' ||
+    raw === '3' ||
+    raw === '4' ||
+    raw === '5' ||
+    raw === '6'
+  ) {
     return raw;
   }
   if (raw === '4+') return '4';
   return '2';
 }
 
-export function getPeopleCount(people: PeopleOption): number {
+export function getPeopleCount(people: PeopleOption | number): number {
+  if (typeof people === 'number' && Number.isFinite(people)) {
+    return Math.max(0.5, people);
+  }
   return Number(people) || 2;
 }
 
 export function formatMouths(count: number): string {
-  if (count === 1) return '1 рот';
-  if (count >= 2 && count <= 4) return `${count} рта`;
-  return `${count} ртов`;
+  const rounded = Math.round(count * 10) / 10;
+  if (rounded % 1 !== 0) {
+    return `${rounded.toString().replace('.', ',')} рта`;
+  }
+  const n = Math.round(rounded);
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return `${n} рот`;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} рта`;
+  return `${n} ртов`;
 }
 
-export function getBudgetBounds(people: PeopleOption): { min: number; max: number } {
+export function formatMouthsBreakdown(adults: number, children: number): string {
+  const total = adults + children * 0.5;
+  if (children <= 0) return formatMouths(adults);
+  return `${formatMouths(total)} (${adults} взр. + ${children} реб.)`;
+}
+
+export function getBudgetBounds(people: PeopleOption | number): { min: number; max: number } {
   const count = getPeopleCount(people);
-  if (count === 1) return { min: 1000, max: 12000 };
-  if (count === 2) return { min: 1000, max: 18000 };
-  if (count === 3) return { min: 1000, max: 22000 };
-  if (count === 4) return { min: 1000, max: 26000 };
-  return { min: 1000, max: 32000 };
+  if (count <= 1.25) return { min: 1000, max: 12000 };
+  if (count <= 2.25) return { min: 1000, max: 18000 };
+  if (count <= 3.25) return { min: 1000, max: 22000 };
+  if (count <= 4.25) return { min: 1000, max: 26000 };
+  if (count <= 5.25) return { min: 1000, max: 32000 };
+  return { min: 1000, max: 40000 };
 }
 
 export function getBudgetRange(budget: number): { low: number; high: number } {
@@ -1291,7 +1914,7 @@ export function formatMealsCount(count: number): string {
 
 export function getVitaminReserve(
   budget: number,
-  people: PeopleOption,
+  people: PeopleOption | number,
   store: StoreName,
   mealsPerDay: number = 3,
   lunchboxCount: number = 0
@@ -1299,7 +1922,6 @@ export function getVitaminReserve(
   const count = getPeopleCount(people);
   const mult = STORE_MULTIPLIERS[store] || 1;
   const mealMult = getMealsMultiplier(mealsPerDay);
-  // Small extra allowance per extra container portion per day (uses leftovers smartly)
   const lunchboxExtra = Math.max(0, lunchboxCount) * 180 * mult;
   const coreCost = Math.round((count * 1650 * mult * mealMult + lunchboxExtra) / 50) * 50;
   const rawLeft = Math.round((budget - coreCost) / 50) * 50;
@@ -1333,18 +1955,23 @@ export interface BudgetInsight {
 
 export function getBudgetInsight(
   budget: number,
-  people: PeopleOption,
+  people: PeopleOption | number,
   store: StoreName,
-  mealsPerDay: number = 3
+  mealsPerDay: number = 3,
+  options?: {
+    actualMinTotal?: number;
+    actualEstTotal?: number;
+    displayMouths?: number;
+  }
 ): BudgetInsight {
   const count = getPeopleCount(people);
+  const displayCount = options?.displayMouths ?? count;
   const mealMult = getMealsMultiplier(mealsPerDay);
   const mult = STORE_MULTIPLIERS[store] || 1;
   const exactPerPerson = budget / count;
   const perPerson = Math.round(exactPerPerson / 50) * 50;
   const perDay = Math.max(10, Math.round(exactPerPerson / 7));
 
-  // Effective thresholds scaled by meal slots per day & store price index
   const scale = mealMult * Math.max(0.85, mult);
   const survivalMax = 750 * scale;
   const hungryMax = 1200 * scale;
@@ -1352,8 +1979,10 @@ export function getBudgetInsight(
   const modestMax = 2500 * scale;
   const comfortMax = 3600 * scale;
 
-  const isOneMouth = count === 1;
+  const isOneMouth = Math.abs(displayCount - 1) < 0.05;
   const portionsFactor = count * mealMult;
+  const actualMinTotal = options?.actualMinTotal;
+  const actualEstTotal = options?.actualEstTotal;
 
   const round5 = (n: number) => Math.max(25, Math.round(n / 5) * 5);
 
@@ -1361,7 +1990,6 @@ export function getBudgetInsight(
   const exactPasta = SHOPOCLICK_SPB_NOV_2026_ITEM_PRICES.pasta?.[store];
   const exactEggs = SHOPOCLICK_SPB_NOV_2026_ITEM_PRICES.eggs?.[store];
 
-  // Unit prices for 1 mouth at 3 meals/day using Shopoclick SPb (Nov 2026) where available
   const unitBreadMin = 130 * mult;
   const unitGrainsMin =
     (typeof exactBuckwheat === 'number' ? exactBuckwheat : 65 * mult) + 52 * mult;
@@ -1385,7 +2013,7 @@ export function getBudgetInsight(
     if (val >= 2 && val <= 4) return `${val} пачки`;
     return `${val} пачек`;
   };
-  const fmtEggs = () => `${Math.max(5, Math.round(10 * portionsFactor / 5) * 5)} шт`;
+  const fmtEggs = () => `${Math.max(5, Math.round((10 * portionsFactor) / 5) * 5)} шт`;
   const fmtBreadLoaves = (baseMin: number, baseMax: number) => {
     const lo = Math.max(1, Math.round(baseMin * portionsFactor));
     const hi = Math.max(lo, Math.round(baseMax * portionsFactor));
@@ -1424,6 +2052,7 @@ export function getBudgetInsight(
       },
     ];
     const exactMinSum = rows.reduce((sum, r) => sum + r.numPrice, 0);
+    const minReference = actualMinTotal ? Math.max(exactMinSum, actualMinTotal) : exactMinSum;
 
     return {
       perPerson,
@@ -1431,11 +2060,17 @@ export function getBudgetInsight(
       tone: 'red',
       tier: 'Впроголодь (критично)',
       desc: `По ~${formatRub(perDay)} в день на рот — без домашних запасов прожить тяжело.`,
-      verdictTitle: 'Впроголодь — почти только батон и крупа',
-      verdictDesc: `На ${formatRub(budget)} для ${formatMouths(count)} хватит лишь на самый дешёвый базовый минимум в «${store}». Проверьте, что уже есть дома (масло, соль, чай, крупы), и берите крупные фасовки в дискаунтере.`,
-      sampleTitle: `Примерный минимум на ~${formatRub(exactMinSum)} (${formatMouths(count)}, неделя):`,
+      verdictTitle:
+        budget < minReference
+          ? `В «${store}» не хватает до минимума (~${formatRub(minReference)})`
+          : 'Впроголодь — почти только батон и крупа',
+      verdictDesc: `На ${formatRub(budget)} для ${formatMouths(displayCount)} в «${store}» готовое меню выходит около ${formatRub(minReference)}. Проверьте, что уже есть дома (крупы, масло, соль), или смените сеть на дискаунтер.`,
+      sampleTitle: `Примерный базовый минимум на ~${formatRub(exactMinSum)} (${formatMouths(displayCount)}, неделя):`,
       sampleBasket: rows.map((r) => ({ name: r.name, price: `~${formatRub(r.numPrice)}` })),
-      sampleNote: `Итого ~${formatRub(exactMinSum)}: каши, суп на картошке и капусте, макароны, хлеб и немного белка. Без сыра, фруктов и сладостей.`,
+      sampleNote:
+        actualMinTotal && actualMinTotal > exactMinSum
+          ? `Итого базовых круп ~${formatRub(exactMinSum)}, а полная корзина рецептов в «${store}» с учётом фасовок — минимум ~${formatRub(actualMinTotal)}.`
+          : `Итого ~${formatRub(exactMinSum)}: каши, суп на картошке и капусте, макароны, хлеб и немного белка. Без сыра, фруктов и сладостей.`,
     };
   }
 
@@ -1475,32 +2110,65 @@ export function getBudgetInsight(
       },
     ];
     const exactHungrySum = rows.reduce((sum, r) => sum + r.numPrice, 0);
+    const minNeeded = actualMinTotal ?? exactHungrySum;
+    const canActuallyFit = budget >= minNeeded;
 
     return {
       perPerson,
       perDay,
       tone: 'red',
       tier: 'Впроголодь',
-      desc: `По ~${formatRub(perDay)} в день на рот — выжить можно, но рацион очень простой.`,
-      verdictTitle: 'Впроголодь — жёсткий минимум',
-      verdictDesc: isOneMouth
-        ? `На 1 рот за ${formatRub(budget)} неделю прожить реально, если готовить дома из дешёвых продуктов в «${store}» и не покупать готовое.`
-        : `На ${formatMouths(count)} выйдет строго базовый набор: сытно за счёт круп и картофеля, почти без разнообразия и перекусов.`,
-      sampleTitle: `Примерный набор на ~${formatRub(exactHungrySum)} (${formatMouths(count)}, неделя):`,
+      desc: `По ~${formatRub(perDay)} в день на рот — бюджет вплотную к минимуму.`,
+      verdictTitle: canActuallyFit
+        ? 'Впроголодь — жёсткий минимум'
+        : `В «${store}» на ${formatRub(budget)} не уложиться (нужно от ${formatRub(minNeeded)})`,
+      verdictDesc: canActuallyFit
+        ? isOneMouth
+          ? `На 1 рот за ${formatRub(budget)} неделю прожить реально, если выбрать самые дешёвые блюда в «${store}» (крупы, щи, голень) и готовить дома.`
+          : `На ${formatMouths(displayCount)} выйдет строго базовый набор: сытно за счёт круп и картофеля, почти без разнообразия.`
+        : `Реальная корзина рецептов на ${formatMouths(displayCount)} в «${store}» стоит ${formatRub(actualEstTotal ?? minNeeded)} (даже с автоподстройкой минимум ~${formatRub(minNeeded)}). Поднимите бюджет или отметьте продукты из дома.`,
+      sampleTitle: `Ориентир эконом-набора (~${formatRub(exactHungrySum)} в «${store}»):`,
       sampleBasket: rows.map((r) => ({ name: r.name, price: `~${formatRub(r.numPrice)}` })),
-      sampleNote: `Итого ~${formatRub(exactHungrySum)}: овсянка/яйца утром, постные или куриные щи в обед, гречка/макароны с курицей или печенью вечером.`,
+      sampleNote:
+        actualMinTotal && actualMinTotal > exactHungrySum
+          ? `С учётом фасовок на меню в «${store}» минимум выходит ~${formatRub(actualMinTotal)}.`
+          : `Итого ~${formatRub(exactHungrySum)}: овсянка утром, щи в обед, гречка или макароны с курицей/печенью вечером.`,
+    };
+  }
+
+  // Honest reality-check against actual store basket before promising fit
+  if (typeof actualMinTotal === 'number' && budget < actualMinTotal) {
+    return {
+      perPerson,
+      perDay,
+      tone: 'amber',
+      tier: 'Не хватает до корзины',
+      desc: `По ~${formatRub(perDay)} в день на рот — для «${store}» и ${formatMouths(displayCount)} этого маловато.`,
+      verdictTitle: `В «${store}» корзина сейчас минимум ~${formatRub(actualMinTotal)}`,
+      verdictDesc: `По вашим параметрам базовый набор в «${store}» выходит около ${formatRub(actualEstTotal ?? actualMinTotal)}, а после автоподстройки — ${formatRub(actualMinTotal)}. Поднимите бюджет или отметьте, что есть дома.`,
+      sampleTitle: 'Как можно уложиться в сумму:',
+      sampleBasket: [
+        { name: 'Включить автоподстройку меню и корзины', price: 'бесплатно' },
+        { name: 'Отметить крупы и овощи в списке «Есть дома»', price: 'минус лишнее' },
+        { name: 'Выбрать дискаунтер (Ашан, Чижик, Монетка)', price: 'до −15%' },
+      ],
     };
   }
 
   if (perPerson < veryEconomMax) {
+    const overStandard = typeof actualEstTotal === 'number' && budget < actualEstTotal;
     return {
       perPerson,
       perDay,
       tone: 'amber',
       tier: 'Очень экономно',
       desc: `По ~${formatRub(perDay)} в день на рот — крупы, сезонные овощи, курица и яйца.`,
-      verdictTitle: 'Очень экономно — голодными не останетесь',
-      verdictDesc: `В «${store}» хватит на простую домашнюю еду на всю неделю, если готовить впрок на 2–3 дня и обходиться без сыра, колбас и сладостей.`,
+      verdictTitle: overStandard
+        ? `Впритык в «${store}» — поможет автоподстройка`
+        : 'Очень экономно — голодными не останетесь',
+      verdictDesc: overStandard
+        ? `Обычный набор в «${store}» выходит около ${formatRub(actualEstTotal!)}, но с автоподстройкой и готовкой впрок бюджет ${formatRub(budget)} справится.`
+        : `В «${store}» хватит на простую домашнюю еду на всю неделю, если готовить впрок на 2–3 дня и обходиться без сыра, колбас и сладостей.`,
       sampleTitle: 'Что можно позволить себе:',
       sampleBasket: [
         { name: 'Крупы: гречка, рис, овсянка, макароны', price: 'основа' },
@@ -1585,13 +2253,16 @@ export interface BudgetScenario {
 
 export function getBudgetScenario(
   budget: number,
-  people: PeopleOption,
+  people: PeopleOption | number,
   store: StoreName,
   mealsPerDay: number = 3,
   prepDays: PrepDaysOption = '2',
   autoAdjustEconomy: boolean = false,
   includeVitamins: boolean = false,
-  pantrySavings: number = 0
+  pantrySavings: number = 0,
+  items?: ShoppingItem[],
+  dietType: DietType = 'omnivore',
+  excludedTags: string[] = []
 ): BudgetScenario {
   const count = getPeopleCount(people);
   const mealMult = getMealsMultiplier(mealsPerDay);
@@ -1600,10 +2271,18 @@ export function getBudgetScenario(
   const comfortThreshold = 3200 * mealMult;
   void prepDays;
 
-  // Real store swap savings from switching meat/fish/cherries -> chicken/subproducts/seasonal veggies
-  const economyBonus = getEconomySwapSavings(store);
+  const economyBonus = getEconomySwapSavings(store, items, people, dietType, excludedTags);
+  const eligible = items
+    ? getEligibleEconomyDescriptions(items, store, people, dietType, excludedTags)
+    : [];
+  const swapHint =
+    eligible.length > 0
+      ? eligible
+          .slice(0, 3)
+          .map((e) => e.label)
+          .join(', ')
+      : '';
 
-  // Only real verifiable savings (no invented baseline)
   const baseSavings = Math.max(0, Math.round(pantrySavings));
   const totalSavings = baseSavings + (autoAdjustEconomy ? economyBonus : 0);
 
@@ -1611,7 +2290,9 @@ export function getBudgetScenario(
     return {
       tier: 'tight',
       adjustTitle: 'Автоподстройка под ваш бюджет',
-      adjustDesc: `Окей, за ${formatRub(budget)} можно: убираем дорогое мясо и рыбу, заменяем их на курицу и субпродукты, крупы и сезонные овощи.`,
+      adjustDesc: swapHint
+        ? `Чтобы вписаться ближе к ${formatRub(budget)}, доступные замены: ${swapHint}.`
+        : `Меню и корзина уже собраны на самых бюджетных позициях под ${formatRub(budget)}.`,
       excludedTitle: 'Честно — что не вписали',
       excludedDesc:
         'В эту сумму мы не вписали фрукты, сладости и сыр, чтобы вы точно не остались голодными и прожили неделю без долгов.',
@@ -1626,7 +2307,10 @@ export function getBudgetScenario(
     return {
       tier: 'balanced',
       adjustTitle: 'Автоподстройка корзины',
-      adjustDesc: `За ${formatRub(budget)} основа уже сытная. Если хотите отложить ещё ${formatPlusRub(economyBonus)}, заменим мясо и рыбу на курицу, субпродукты и сезонные овощи.`,
+      adjustDesc:
+        economyBonus > 0 && swapHint
+          ? `Если хотите отложить сверху ${formatPlusRub(economyBonus)}, сработают замены: ${swapHint}.`
+          : `Корзина под ${formatRub(budget)} уже без лишних переплат — доступные замены уже применены.`,
       excludedTitle: 'Честно — что не вписали',
       excludedDesc: includeVitamins
         ? 'Сладости, колбасы и дорогую кулинарию не включаем — зато фрукты, орехи и ягоды уже в списке.'
@@ -1643,7 +2327,10 @@ export function getBudgetScenario(
   return {
     tier: 'comfort',
     adjustTitle: 'Эконом-режим по желанию',
-    adjustDesc: `В ${formatRub(budget)} спокойно входят рыба, мясо и свежие овощи. А если заменить их на курицу и субпродукты — отложите сверху ${formatPlusRub(economyBonus)}.`,
+    adjustDesc:
+      economyBonus > 0 && swapHint
+        ? `За ${formatRub(budget)} запас есть. А чтобы отложить сверху ${formatPlusRub(economyBonus)}, применим: ${swapHint}.`
+        : `За ${formatRub(budget)} запас комфортный, а в списке уже выбраны оптимальные по цене позиции.`,
     excludedTitle: 'Честно — без лишнего шума',
     excludedDesc:
       'Даже с хорошим запасом мы не забиваем корзину снеками, сладкой газировкой и полуфабрикатами — только еда, которая реально уйдёт за неделю.',
@@ -1654,47 +2341,283 @@ export function getBudgetScenario(
   };
 }
 
+export interface WeekDayMeta {
+  id: WeekDayId;
+  day: string;
+  shortDay: string;
+  fromGenitive: string;
+}
+
+export const WEEK_DAY_META: WeekDayMeta[] = [
+  { id: 'mon', day: 'Понедельник', shortDay: 'Пн', fromGenitive: 'понедельника' },
+  { id: 'tue', day: 'Вторник', shortDay: 'Вт', fromGenitive: 'вторника' },
+  { id: 'wed', day: 'Среда', shortDay: 'Ср', fromGenitive: 'среды' },
+  { id: 'thu', day: 'Четверг', shortDay: 'Чт', fromGenitive: 'четверга' },
+  { id: 'fri', day: 'Пятница', shortDay: 'Пт', fromGenitive: 'пятницы' },
+  { id: 'sat', day: 'Суббота', shortDay: 'Сб', fromGenitive: 'субботы' },
+  { id: 'sun', day: 'Воскресенье', shortDay: 'Вс', fromGenitive: 'воскресенья' },
+];
+
+export const DEFAULT_COOK_DAYS: WeekDayId[] = ['wed', 'sat'];
+export const DEFAULT_REPEAT_DAYS: RepeatDaysOption = 2;
+
+export interface CookSchedulePreset {
+  id: 'daily' | 'every2' | 'every3' | 'weekly';
+  title: string;
+  shortTitle: string;
+  hint: string;
+  cookDays: WeekDayId[];
+  repeatDays: RepeatDaysOption;
+}
+
+export const COOK_SCHEDULE_PRESETS: CookSchedulePreset[] = [
+  {
+    id: 'daily',
+    title: 'Каждый день свежей',
+    shortTitle: 'Каждый день',
+    hint: 'все 7 дней',
+    cookDays: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
+    repeatDays: 1,
+  },
+  {
+    id: 'every2',
+    title: 'На 2 дня',
+    shortTitle: 'На 2 дня',
+    hint: 'Пн · Чт · Сб',
+    cookDays: ['mon', 'thu', 'sat'],
+    repeatDays: 2,
+  },
+  {
+    id: 'every3',
+    title: 'На 3 дня',
+    shortTitle: 'На 3 дня',
+    hint: 'Пн · Чт',
+    cookDays: ['mon', 'thu'],
+    repeatDays: 3,
+  },
+  {
+    id: 'weekly',
+    title: '1 раз в неделю',
+    shortTitle: '1 раз в неделю',
+    hint: 'Вс впрок',
+    cookDays: ['sun'],
+    repeatDays: 3,
+  },
+];
+
+const WEEK_DAY_ORDER_SET = new Set<WeekDayId>(WEEK_DAY_META.map((d) => d.id));
+
+export function normalizeCookDays(
+  raw: unknown,
+  legacyPrepDays?: PrepDaysOption
+): WeekDayId[] {
+  if (Array.isArray(raw)) {
+    const picked = new Set(
+      raw.filter((x): x is WeekDayId => typeof x === 'string' && WEEK_DAY_ORDER_SET.has(x as WeekDayId))
+    );
+    const ordered = WEEK_DAY_META.map((d) => d.id).filter((id) => picked.has(id));
+    if (ordered.length > 0) return ordered;
+  }
+  if (legacyPrepDays === '1') {
+    return ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+  }
+  if (legacyPrepDays === '3') {
+    return ['mon', 'thu'];
+  }
+  return [...DEFAULT_COOK_DAYS];
+}
+
+export function normalizeRepeatDays(
+  raw: unknown,
+  legacyPrepDays?: PrepDaysOption
+): RepeatDaysOption {
+  if (raw === 1 || raw === 2 || raw === 3) return raw;
+  if (legacyPrepDays === '1') return 1;
+  if (legacyPrepDays === '3') return 3;
+  return DEFAULT_REPEAT_DAYS;
+}
+
+export function findMatchingCookPreset(
+  cookDays: WeekDayId[],
+  repeatDays: RepeatDaysOption
+): CookSchedulePreset | null {
+  const norm = normalizeCookDays(cookDays);
+  return (
+    COOK_SCHEDULE_PRESETS.find(
+      (p) =>
+        p.repeatDays === repeatDays &&
+        p.cookDays.length === norm.length &&
+        p.cookDays.every((d, i) => d === norm[i])
+    ) || null
+  );
+}
+
+export function getCookScheduleLabel(
+  cookDays: WeekDayId[],
+  repeatDays: RepeatDaysOption
+): string {
+  const preset = findMatchingCookPreset(cookDays, repeatDays);
+  if (preset) {
+    if (preset.id === 'daily') return 'каждый день свежей';
+    if (preset.id === 'weekly') return '1 раз в неделю (Вс)';
+    return `${preset.title.toLowerCase()} (${preset.hint})`;
+  }
+  const norm = normalizeCookDays(cookDays);
+  const daysShort = norm
+    .map((id) => WEEK_DAY_META.find((m) => m.id === id)?.shortDay || id)
+    .join(', ');
+  const repLabel =
+    repeatDays === 1 ? 'без повторов' : `повторы по ${repeatDays} дн.`;
+  return `готовка: ${daysShort} · ${repLabel}`;
+}
+
+export function formatReheatFromLabel(donorDayId: WeekDayId): string {
+  const meta = WEEK_DAY_META.find((d) => d.id === donorDayId);
+  return meta ? `Разогреть из ${meta.fromGenitive}` : 'Разогреть из заготовки';
+}
+
+export interface DayFreshnessInfo {
+  dayId: WeekDayId;
+  dayName: string;
+  shortDay: string;
+  status: FreshnessStatus;
+  donorDayId: WeekDayId;
+  donorDayName: string;
+  donorShortDay: string;
+  daysSinceCook: number;
+  reheatLabel: string;
+}
+
+export function getWeekFreshnessSchedule(
+  cookDays: WeekDayId[],
+  repeatDays: RepeatDaysOption = DEFAULT_REPEAT_DAYS
+): DayFreshnessInfo[] {
+  void repeatDays;
+  const normalized = normalizeCookDays(cookDays);
+  const cookSet = new Set<WeekDayId>(normalized);
+
+  return WEEK_DAY_META.map((meta, idx) => {
+    let donorIdx = idx;
+    let daysSinceCook = 0;
+    for (let step = 0; step < 7; step += 1) {
+      const checkIdx = (idx - step + 7) % 7;
+      if (cookSet.has(WEEK_DAY_META[checkIdx].id)) {
+        donorIdx = checkIdx;
+        daysSinceCook = step;
+        break;
+      }
+    }
+    const donor = WEEK_DAY_META[donorIdx];
+    const status: FreshnessStatus =
+      daysSinceCook === 0 ? 'cook' : daysSinceCook <= 2 ? 'fresh' : 'frozen';
+
+    return {
+      dayId: meta.id,
+      dayName: meta.day,
+      shortDay: meta.shortDay,
+      status,
+      donorDayId: donor.id,
+      donorDayName: donor.day,
+      donorShortDay: donor.shortDay,
+      daysSinceCook,
+      reheatLabel: formatReheatFromLabel(donor.id),
+    };
+  });
+}
+
 export function getPrepLabel(prep: PrepDaysOption): string {
   if (prep === '1') return 'каждый день свежее';
   if (prep === '3') return 'впрок на 3 дня';
   return 'впрок на 2 дня';
 }
 
-export function scaleAmountHint(base: string, people: PeopleOption): string {
+export function scaleAmountHint(base: string, people: PeopleOption | number): string {
   const count = getPeopleCount(people);
-  if (count === 2) return base;
-  const mult = count === 1 ? 0.6 : count === 3 ? 1.35 : count === 4 ? 1.7 : 2.1;
+  if (Math.abs(count - 2) < 0.05) return base;
+  const mult = count / 2;
   const match = base.match(/^(\d+(?:[.,]\d+)?)\s*(.*)$/);
   if (!match) return base;
   const raw = parseFloat(match[1].replace(',', '.'));
   const unit = match[2];
   if (Number.isNaN(raw)) return base;
-  if (unit.startsWith('шт') || unit.startsWith('веточ')) {
+  if (
+    unit.startsWith('шт') ||
+    unit.startsWith('веточ') ||
+    unit.startsWith('ломтик')
+  ) {
     const val = Math.max(1, Math.round(raw * mult));
     return `${val} ${unit}`;
+  }
+  if (unit.startsWith('ч. л') || unit.startsWith('ст. л')) {
+    const val = Math.max(0.5, Math.round(raw * mult * 2) / 2);
+    return `${val.toString().replace('.', ',')} ${unit}`;
   }
   const scaled =
     raw < 10
       ? Math.max(0.5, Math.round(raw * mult * 2) / 2)
-      : Math.round((raw * mult) / 10) * 10;
+      : Math.max(10, Math.round((raw * mult) / 10) * 10);
   return `${scaled.toString().replace('.', ',')} ${unit}`;
 }
 
-export function getEffectiveMenuDays(days: MenuDay[], prepDays: PrepDaysOption): MenuDay[] {
-  if (prepDays === '1') {
-    return days.map((d) => ({ ...d, isBatchRepeat: false, repeatFrom: undefined }));
+function pluralizePortions(n: number): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return 'порция';
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'порции';
+  return 'порций';
+}
+
+export function formatDishPortions(
+  basePortions: string,
+  people: PeopleOption | number
+): string {
+  const count = getPeopleCount(people);
+  if (Math.abs(count - 2) < 0.05) return basePortions;
+  const ratio = count / 2;
+
+  const rangeMatch = basePortions.match(/(\d+)\s*[–-]\s*(\d+)/);
+  if (rangeMatch) {
+    const lo = Math.max(1, Math.round(Number(rangeMatch[1]) * ratio));
+    const hi = Math.max(lo, Math.round(Number(rangeMatch[2]) * ratio));
+    if (lo === hi) return `${lo} ${pluralizePortions(lo)}`;
+    return `${lo}–${hi} ${pluralizePortions(hi)}`;
   }
-  const blockSize = prepDays === '3' ? 3 : 2;
-  return days.map((d, idx) => {
-    const anchorIdx = Math.floor(idx / blockSize) * blockSize;
-    if (idx === anchorIdx) {
-      return { ...d, isBatchRepeat: false, repeatFrom: undefined };
+
+  const singleMatch = basePortions.match(/(\d+)/);
+  if (singleMatch) {
+    const val = Math.max(1, Math.round(Number(singleMatch[1]) * ratio));
+    return `${val} ${pluralizePortions(val)}`;
+  }
+  return basePortions;
+}
+
+export function getEffectiveMenuDays(
+  days: MenuDay[],
+  cookDays: WeekDayId[] = DEFAULT_COOK_DAYS,
+  repeatDays: RepeatDaysOption = DEFAULT_REPEAT_DAYS
+): MenuDay[] {
+  const schedule = getWeekFreshnessSchedule(cookDays, repeatDays);
+  const byId = new Map(schedule.map((info) => [info.dayId, info]));
+
+  return days.map((d) => {
+    const info = byId.get(d.id as WeekDayId);
+    if (!info || info.status === 'cook') {
+      return {
+        ...d,
+        freshnessStatus: 'cook',
+        isBatchRepeat: false,
+        repeatFrom: undefined,
+        donorDayId: (info?.donorDayId || d.id) as WeekDayId,
+        reheatLabel: undefined,
+      };
     }
-    const anchor = days[anchorIdx];
     return {
       ...d,
+      freshnessStatus: info.status,
       isBatchRepeat: true,
-      repeatFrom: anchor.day,
+      repeatFrom: info.donorDayName,
+      donorDayId: info.donorDayId,
+      reheatLabel: info.reheatLabel,
     };
   });
 }
@@ -1724,7 +2647,7 @@ export interface SlotRecipeOption {
   note: string;
   leftover?: string;
   requiredItemIds: string[];
-  ingredients: { name: string; amountBase: string }[];
+  ingredients: { itemId?: string; isPantry?: boolean; name: string; amountBase: string }[];
   steps: string[];
 }
 
@@ -1983,11 +2906,17 @@ export function createInitialState(): BatonState {
   return {
     view: 'start',
     people: '2',
+    adults: 2,
+    children: 0,
+    portionSize: 'regular',
+    equipment: ['stove'],
     mealsPerDay: 3,
     mealSlots: ['breakfast', 'lunch', 'dinner'],
     store: 'Пятёрочка',
     budget: 5000,
     prepDays: '2',
+    cookDays: [...DEFAULT_COOK_DAYS],
+    repeatDays: DEFAULT_REPEAT_DAYS,
     lunchbox: true,
     lunchboxCount: 2,
     includeVitamins: false,
@@ -1995,6 +2924,8 @@ export function createInitialState(): BatonState {
     dietType: 'omnivore',
     hasRestrictions: false,
     excludedTags: [],
+    customExclusions: [],
+    hasCompletedSetup: false,
     selectedPlan: 'sub',
     unlockedAll: !PAYWALL_ENABLED,
     activeDayId: 'mon',
@@ -2006,6 +2937,7 @@ export function createInitialState(): BatonState {
     cookedIds: [],
     items: INITIAL_SHOPPING_ITEMS.map((i) => ({
       ...i,
+      packsCount: 1,
       swaps: i.swaps.map((s) => ({ ...s })),
     })),
     menuDays: INITIAL_MENU_DAYS.map((d) => ({

@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { X } from 'lucide-react';
 import HeaderBar from '@/components/HeaderBar';
 import MobileBottomNav from '@/components/MobileBottomNav';
 import StartView from '@/components/StartView';
 import SetupWizardView from '@/components/SetupWizardView';
+import { type SwipeHistoryEntry } from '@/components/MealSwipeStep';
 import ShoppingListView from '@/components/ShoppingListView';
 import MenuView from '@/components/MenuView';
 import NowRecipeView from '@/components/NowRecipeView';
@@ -22,42 +24,240 @@ import {
   STORE_MULTIPLIERS,
   VITAMIN_ITEMS,
   VITAMIN_ITEM_IDS,
-  applyDietAndRestrictions,
   applyEconomyMode,
+  applyEconomySwapsToBudget,
   createInitialState,
   filterVitaminItemsByPrefs,
   formatPlusRub,
+  formatScaledItemUnit,
   getBudgetBounds,
   getDietLabel,
-  getEconomySwapSavings,
+  getEffectiveEatersFactor,
+  getItemPriceForStore,
   getOrderedMealSlots,
+  normalizeAdults,
+  normalizeChildren,
+  normalizeCookDays,
+  normalizeCustomExclusions,
   normalizeDietType,
+  normalizeEquipment,
   normalizeExcludedTags,
   normalizeLunchboxCount,
   normalizeMealSlots,
   normalizeMealsPerDay,
   normalizePeopleOption,
+  normalizePortionSize,
+  normalizeRepeatDays,
   normalizeStoreName,
+  resolveEffectiveExclusions,
   restoreStandardItems,
   type AppView,
   type BatonState,
   type DietType,
+  type EquipmentId,
   type MealSlot,
-  type PeopleOption,
   type PlanType,
-  type PrepDaysOption,
+  type PortionSize,
+  type RepeatDaysOption,
   type StoreName,
+  type WeekDayId,
 } from '@/lib/baton-data';
 import {
+  WEEK_DAYS,
   buildAutoWeeklyPlan,
   buildShoppingListForWeeklyPlan,
+  findAnyRussianDish,
+  generateBudgetPlanAndList,
   getMatchingDishesForSlot,
+  matchesDietAndExclusions,
 } from '@/lib/russian-dishes';
 
 const STORAGE_KEY = 'baton_static_v1';
 
+function isPlanCompleteAndValid(state: BatonState): boolean {
+  if (state.mealSlots.length === 0) return false;
+  const orderedSlots = getOrderedMealSlots(state.mealSlots);
+  const { tagIds } = resolveEffectiveExclusions(
+    state.hasRestrictions ? state.excludedTags : [],
+    state.customExclusions
+  );
+  const hasAnyRestriction =
+    state.hasRestrictions || tagIds.length > 0 || state.customExclusions.length > 0;
+
+  return WEEK_DAYS.every((d) =>
+    orderedSlots.every((slot) => {
+      const id = state.daySlotDishes[d.id]?.[slot];
+      if (!id) return false;
+      const dish = findAnyRussianDish(slot, id);
+      return dish
+        ? matchesDietAndExclusions(
+            dish,
+            state.dietType,
+            hasAnyRestriction,
+            tagIds,
+            state.customExclusions,
+            state.equipment
+          )
+        : false;
+    })
+  );
+}
+
+function syncPlanAndItemsForPrefs(
+  prev: BatonState,
+  overrides: Partial<BatonState>,
+  options?: { preservePlan?: boolean }
+): BatonState {
+  const next: BatonState = { ...prev, ...overrides };
+  const displayMouths = next.adults + next.children * 0.5;
+  next.people = normalizePeopleOption(
+    String(Math.min(6, Math.max(1, Math.round(displayMouths))))
+  );
+  if (next.mealSlots.length === 0) {
+    return next;
+  }
+
+  const effectiveEaters = getEffectiveEatersFactor(
+    next.adults,
+    next.children,
+    next.portionSize
+  );
+  const { tagIds } = resolveEffectiveExclusions(
+    next.hasRestrictions ? next.excludedTags : [],
+    next.customExclusions
+  );
+  const hasAnyRestriction =
+    next.hasRestrictions || tagIds.length > 0 || next.customExclusions.length > 0;
+  const mealCount = Math.max(1, next.mealSlots.length);
+
+  const pools = {
+    breakfast: getMatchingDishesForSlot(
+      'breakfast',
+      next.dietType,
+      hasAnyRestriction,
+      tagIds,
+      next.budget,
+      effectiveEaters,
+      next.store,
+      mealCount,
+      next.customExclusions,
+      next.equipment
+    ),
+    lunch: getMatchingDishesForSlot(
+      'lunch',
+      next.dietType,
+      hasAnyRestriction,
+      tagIds,
+      next.budget,
+      effectiveEaters,
+      next.store,
+      mealCount,
+      next.customExclusions,
+      next.equipment
+    ),
+    dinner: getMatchingDishesForSlot(
+      'dinner',
+      next.dietType,
+      hasAnyRestriction,
+      tagIds,
+      next.budget,
+      effectiveEaters,
+      next.store,
+      mealCount,
+      next.customExclusions,
+      next.equipment
+    ),
+  };
+
+  const safeLikedIds = next.likedDishIds.filter((id) => {
+    const dish =
+      findAnyRussianDish('breakfast', id) ||
+      findAnyRussianDish('lunch', id) ||
+      findAnyRussianDish('dinner', id);
+    return dish
+      ? matchesDietAndExclusions(
+          dish,
+          next.dietType,
+          hasAnyRestriction,
+          tagIds,
+          next.customExclusions,
+          next.equipment
+        )
+      : false;
+  });
+
+  const canKeepExistingPlan =
+    Boolean(options?.preservePlan) && isPlanCompleteAndValid({ ...next, daySlotDishes: prev.daySlotDishes });
+
+  const nextPlan = canKeepExistingPlan
+    ? prev.daySlotDishes
+    : buildAutoWeeklyPlan(
+        next.mealSlots,
+        next.cookDays,
+        new Set(safeLikedIds),
+        new Set(next.dislikedDishIds),
+        pools,
+        {
+          budget: next.budget,
+          people: effectiveEaters,
+          portionSize: next.portionSize,
+          equipment: next.equipment,
+          store: next.store,
+          dietType: next.dietType,
+          hasRestrictions: hasAnyRestriction,
+          excludedTags: tagIds,
+          customExclusions: next.customExclusions,
+          includeVitamins: next.includeVitamins,
+        },
+        next.repeatDays
+      );
+
+  const rebuilt = buildShoppingListForWeeklyPlan(
+    nextPlan,
+    next.mealSlots,
+    next.dietType,
+    hasAnyRestriction,
+    tagIds,
+    next.includeVitamins,
+    next.items,
+    effectiveEaters,
+    next.customExclusions
+  );
+
+  let finalItems = rebuilt;
+  if (next.autoAdjustEconomy) {
+    const total = rebuilt
+      .filter((i) => !i.inHome)
+      .reduce((s, i) => s + getItemPriceForStore(i, next.store, effectiveEaters), 0);
+    if (total > next.budget) {
+      finalItems = applyEconomySwapsToBudget(
+        rebuilt,
+        next.budget,
+        next.store,
+        effectiveEaters,
+        next.dietType,
+        tagIds
+      ).items;
+    } else {
+      finalItems = applyEconomyMode(rebuilt, next.dietType, tagIds);
+    }
+  }
+
+  return {
+    ...next,
+    likedDishIds: safeLikedIds,
+    daySlotDishes: nextPlan,
+    items: finalItems,
+  };
+}
+
 export default function BatonApp() {
   const [state, setState] = useState<BatonState>(() => createInitialState());
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+  const [maxReachedStep, setMaxReachedStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+  const [swipeCardIdx, setSwipeCardIdx] = useState(0);
+  const [swipeHistory, setSwipeHistory] = useState<SwipeHistoryEntry[]>([]);
+  const [swipeCompleted, setSwipeCompleted] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
   // Modal sheets
@@ -65,6 +265,7 @@ export default function BatonApp() {
   const [swapDayId, setSwapDayId] = useState<string | null>(null);
   const [budgetSheetOpen, setBudgetSheetOpen] = useState(false);
   const [priceSheetOpen, setPriceSheetOpen] = useState(false);
+  const [copyFallbackText, setCopyFallbackText] = useState<string | null>(null);
 
   // Toast feedback
   const [toast, setToast] = useState<string | null>(null);
@@ -86,83 +287,109 @@ export default function BatonApp() {
         if (raw) {
           const parsed = JSON.parse(raw) as Partial<BatonState>;
           if (parsed && typeof parsed === 'object') {
-            setState((prev) => ({
-              ...prev,
-              people: parsed.people ? normalizePeopleOption(parsed.people) : prev.people,
-              mealsPerDay: parsed.mealsPerDay
-                ? normalizeMealsPerDay(parsed.mealsPerDay)
-                : prev.mealsPerDay,
-              mealSlots: parsed.mealSlots
-                ? normalizeMealSlots(parsed.mealSlots)
-                : prev.mealSlots,
-              store: parsed.store ? normalizeStoreName(parsed.store) : prev.store,
-              budget: typeof parsed.budget === 'number' ? parsed.budget : prev.budget,
-              prepDays: parsed.prepDays || prev.prepDays,
-              lunchbox:
-                typeof parsed.lunchbox === 'boolean' ? parsed.lunchbox : prev.lunchbox,
-              lunchboxCount: normalizeLunchboxCount(
-                parsed.lunchboxCount,
-                prev.lunchboxCount
-              ),
-              includeVitamins:
-                typeof parsed.includeVitamins === 'boolean'
-                  ? parsed.includeVitamins
-                  : prev.includeVitamins,
-              autoAdjustEconomy:
-                typeof parsed.autoAdjustEconomy === 'boolean'
-                  ? parsed.autoAdjustEconomy
-                  : prev.autoAdjustEconomy,
-              dietType: parsed.dietType
-                ? normalizeDietType(parsed.dietType)
-                : prev.dietType,
-              hasRestrictions:
-                typeof parsed.hasRestrictions === 'boolean'
-                  ? parsed.hasRestrictions
-                  : prev.hasRestrictions,
-              excludedTags: parsed.excludedTags
-                ? normalizeExcludedTags(parsed.excludedTags)
-                : prev.excludedTags,
-              selectedPlan: parsed.selectedPlan || prev.selectedPlan,
-              unlockedAll: PAYWALL_ENABLED
-                ? typeof parsed.unlockedAll === 'boolean'
-                  ? parsed.unlockedAll
-                  : prev.unlockedAll
-                : true,
-              activeDayId: parsed.activeDayId || prev.activeDayId,
-              activeMealSlot:
-                parsed.activeMealSlot === 'breakfast' ||
-                parsed.activeMealSlot === 'lunch' ||
-                parsed.activeMealSlot === 'dinner'
-                  ? parsed.activeMealSlot
-                  : prev.activeMealSlot,
-              daySlotDishes:
-                parsed.daySlotDishes && typeof parsed.daySlotDishes === 'object'
-                  ? parsed.daySlotDishes
-                  : prev.daySlotDishes,
-              likedDishIds: Array.isArray(parsed.likedDishIds)
-                ? parsed.likedDishIds.filter((x): x is string => typeof x === 'string')
-                : prev.likedDishIds,
-              dislikedDishIds: Array.isArray(parsed.dislikedDishIds)
-                ? parsed.dislikedDishIds.filter((x): x is string => typeof x === 'string')
-                : prev.dislikedDishIds,
-              pantryHome: Array.isArray(parsed.pantryHome)
-                ? parsed.pantryHome
-                : prev.pantryHome,
-              cookedIds: Array.isArray(parsed.cookedIds)
-                ? parsed.cookedIds
-                : prev.cookedIds,
-              items:
-                Array.isArray(parsed.items) && parsed.items.length > 0
-                  ? parsed.items
-                  : prev.items,
-              menuDays:
-                Array.isArray(parsed.menuDays) && parsed.menuDays.length > 0
-                  ? parsed.menuDays.map((d) => ({
-                      ...d,
-                      locked: PAYWALL_ENABLED ? d.locked : false,
-                    }))
-                  : prev.menuDays,
-            }));
+            setState((prev) => {
+              const people = parsed.people ? normalizePeopleOption(parsed.people) : prev.people;
+              const adults =
+                typeof parsed.adults === 'number'
+                  ? normalizeAdults(parsed.adults, prev.adults)
+                  : normalizeAdults(Number(people), prev.adults);
+              const children = normalizeChildren(parsed.children, prev.children);
+              return {
+                ...prev,
+                people,
+                adults,
+                children,
+                portionSize: normalizePortionSize(parsed.portionSize),
+                equipment: parsed.equipment
+                  ? normalizeEquipment(parsed.equipment)
+                  : prev.equipment,
+                mealsPerDay: parsed.mealsPerDay
+                  ? normalizeMealsPerDay(parsed.mealsPerDay)
+                  : prev.mealsPerDay,
+                mealSlots: parsed.mealSlots
+                  ? normalizeMealSlots(parsed.mealSlots)
+                  : prev.mealSlots,
+                store: parsed.store ? normalizeStoreName(parsed.store) : prev.store,
+                budget: typeof parsed.budget === 'number' ? parsed.budget : prev.budget,
+                prepDays: parsed.prepDays || prev.prepDays,
+                cookDays: normalizeCookDays(parsed.cookDays, parsed.prepDays),
+                repeatDays: normalizeRepeatDays(parsed.repeatDays, parsed.prepDays),
+                lunchbox:
+                  typeof parsed.lunchbox === 'boolean' ? parsed.lunchbox : prev.lunchbox,
+                lunchboxCount: normalizeLunchboxCount(
+                  parsed.lunchboxCount,
+                  prev.lunchboxCount
+                ),
+                includeVitamins:
+                  typeof parsed.includeVitamins === 'boolean'
+                    ? parsed.includeVitamins
+                    : prev.includeVitamins,
+                autoAdjustEconomy:
+                  typeof parsed.autoAdjustEconomy === 'boolean'
+                    ? parsed.autoAdjustEconomy
+                    : prev.autoAdjustEconomy,
+                dietType: parsed.dietType
+                  ? normalizeDietType(parsed.dietType)
+                  : prev.dietType,
+                hasRestrictions:
+                  typeof parsed.hasRestrictions === 'boolean'
+                    ? parsed.hasRestrictions
+                    : prev.hasRestrictions,
+                excludedTags: parsed.excludedTags
+                  ? normalizeExcludedTags(parsed.excludedTags)
+                  : prev.excludedTags,
+                customExclusions: parsed.customExclusions
+                  ? normalizeCustomExclusions(parsed.customExclusions)
+                  : prev.customExclusions,
+                hasCompletedSetup:
+                  typeof parsed.hasCompletedSetup === 'boolean'
+                    ? parsed.hasCompletedSetup
+                    : prev.hasCompletedSetup,
+                selectedPlan: parsed.selectedPlan || prev.selectedPlan,
+                unlockedAll: PAYWALL_ENABLED
+                  ? typeof parsed.unlockedAll === 'boolean'
+                    ? parsed.unlockedAll
+                    : prev.unlockedAll
+                  : true,
+                activeDayId: parsed.activeDayId || prev.activeDayId,
+                activeMealSlot:
+                  parsed.activeMealSlot === 'breakfast' ||
+                  parsed.activeMealSlot === 'lunch' ||
+                  parsed.activeMealSlot === 'dinner'
+                    ? parsed.activeMealSlot
+                    : prev.activeMealSlot,
+                daySlotDishes:
+                  parsed.daySlotDishes && typeof parsed.daySlotDishes === 'object'
+                    ? parsed.daySlotDishes
+                    : prev.daySlotDishes,
+                likedDishIds: Array.isArray(parsed.likedDishIds)
+                  ? parsed.likedDishIds.filter((x): x is string => typeof x === 'string')
+                  : prev.likedDishIds,
+                dislikedDishIds: Array.isArray(parsed.dislikedDishIds)
+                  ? parsed.dislikedDishIds.filter((x): x is string => typeof x === 'string')
+                  : prev.dislikedDishIds,
+                pantryHome: Array.isArray(parsed.pantryHome)
+                  ? parsed.pantryHome
+                  : prev.pantryHome,
+                cookedIds: Array.isArray(parsed.cookedIds)
+                  ? parsed.cookedIds
+                  : prev.cookedIds,
+                items:
+                  Array.isArray(parsed.items) && parsed.items.length > 0
+                    ? parsed.items
+                    : prev.items,
+                menuDays:
+                  Array.isArray(parsed.menuDays) && parsed.menuDays.length > 0
+                    ? parsed.menuDays.map((d) => ({
+                        ...d,
+                        locked: PAYWALL_ENABLED ? d.locked : false,
+                      }))
+                    : prev.menuDays,
+              };
+            });
+            if (parsed.hasCompletedSetup) {
+              setMaxReachedStep(5);
+            }
           }
         }
       } catch {
@@ -189,17 +416,88 @@ export default function BatonApp() {
     }
   }, [state, hydrated]);
 
+  const pushHistoryEntry = useCallback(
+    (view: AppView, step: 1 | 2 | 3 | 4 | 5) => {
+      if (typeof window === 'undefined') return;
+      const cur = window.history.state as
+        | { batonView?: AppView; batonStep?: 1 | 2 | 3 | 4 | 5 }
+        | null;
+      if (cur?.batonView === view && (view !== 'setup' || cur?.batonStep === step)) {
+        return;
+      }
+      window.history.pushState({ batonView: view, batonStep: step }, '');
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const cur = window.history.state as
+      | { batonView?: AppView; batonStep?: 1 | 2 | 3 | 4 | 5 }
+      | null;
+    if (!cur?.batonView) {
+      window.history.replaceState({ batonView: 'start', batonStep: 1 }, '');
+    }
+
+    const onPopState = (ev: PopStateEvent) => {
+      const hs = ev.state as
+        | { batonView?: AppView; batonStep?: 1 | 2 | 3 | 4 | 5 }
+        | null;
+      if (hs?.batonView) {
+        const safeView: AppView =
+          !PAYWALL_ENABLED && hs.batonView === 'pay' ? 'menu' : hs.batonView;
+        setState((prev) => ({ ...prev, view: safeView }));
+        if (hs.batonStep) setWizardStep(hs.batonStep);
+      } else {
+        setState((prev) => {
+          if (prev.view === 'list' || prev.view === 'menu' || prev.view === 'now') {
+            return { ...prev, view: 'setup' };
+          }
+          if (prev.view === 'setup') {
+            return { ...prev, view: 'start' };
+          }
+          return prev;
+        });
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
   useEffect(() => {
     return () => {
       if (toastTimer.current) clearTimeout(toastTimer.current);
     };
   }, []);
 
-  const navigate = useCallback((view: AppView) => {
-    const target: AppView = !PAYWALL_ENABLED && view === 'pay' ? 'menu' : view;
-    setState((prev) => ({ ...prev, view: target }));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  const navigate = useCallback(
+    (view: AppView) => {
+      const target: AppView = !PAYWALL_ENABLED && view === 'pay' ? 'menu' : view;
+      pushHistoryEntry(target, wizardStep);
+      setState((prev) => {
+        if (
+          (target === 'menu' || target === 'now' || target === 'list') &&
+          Object.keys(prev.daySlotDishes).length === 0
+        ) {
+          return syncPlanAndItemsForPrefs(prev, { view: target });
+        }
+        return { ...prev, view: target };
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    },
+    [pushHistoryEntry, wizardStep]
+  );
+
+  const handleWizardStepChange = useCallback(
+    (nextStep: 1 | 2 | 3 | 4 | 5) => {
+      setWizardStep(nextStep);
+      setMaxReachedStep((prevMax) => (nextStep > prevMax ? nextStep : prevMax));
+      pushHistoryEntry('setup', nextStep);
+    },
+    [pushHistoryEntry]
+  );
 
   const uncheckedCount = useMemo(
     () => state.items.filter((i) => !i.inHome && !i.checked).length,
@@ -216,39 +514,177 @@ export default function BatonApp() {
     [state.menuDays, swapDayId]
   );
 
-  const handlePeopleChange = (people: PeopleOption) => {
-    setState((prev) => ({ ...prev, people }));
+  const resetSwipeDeckProgress = useCallback(() => {
+    setSwipeCardIdx(0);
+    setSwipeHistory([]);
+    setSwipeCompleted(false);
+  }, []);
+
+  const handleSwipeStateChange = useCallback(
+    (next: {
+      cardIdx: number;
+      history: SwipeHistoryEntry[];
+      showSummary: boolean;
+    }) => {
+      setSwipeCardIdx(next.cardIdx);
+      setSwipeHistory(next.history);
+      setSwipeCompleted(next.showSummary);
+    },
+    []
+  );
+
+  const handleAdultsChange = (adults: number) => {
+    setState((prev) => {
+      if (prev.adults === adults) return prev;
+      return syncPlanAndItemsForPrefs(prev, { adults }, { preservePlan: true });
+    });
+  };
+
+  const handleChildrenChange = (children: number) => {
+    setState((prev) => {
+      if (prev.children === children) return prev;
+      return syncPlanAndItemsForPrefs(prev, { children }, { preservePlan: true });
+    });
+  };
+
+  const handlePortionSizeChange = (portionSize: PortionSize) => {
+    setState((prev) => {
+      if (prev.portionSize === portionSize) return prev;
+      return syncPlanAndItemsForPrefs(prev, { portionSize }, { preservePlan: true });
+    });
+  };
+
+  const handleToggleEquipment = (eq: EquipmentId) => {
+    const exists = state.equipment.includes(eq);
+    if (exists && state.equipment.length === 1) {
+      showToast('Оставьте хотя бы один способ готовки');
+      return;
+    }
+    resetSwipeDeckProgress();
+    setState((prev) => {
+      const prevExists = prev.equipment.includes(eq);
+      if (prevExists && prev.equipment.length === 1) return prev;
+      const nextEq = prevExists
+        ? prev.equipment.filter((x) => x !== eq)
+        : [...prev.equipment, eq];
+      return syncPlanAndItemsForPrefs(prev, {
+        equipment: nextEq,
+        likedDishIds: [],
+        dislikedDishIds: [],
+      });
+    });
   };
 
   const handleToggleMealSlot = (slot: MealSlot) => {
+    const exists = state.mealSlots.includes(slot);
+    const predictedNext = exists
+      ? state.mealSlots.filter((s) => s !== slot)
+      : [...state.mealSlots, slot];
+
+    if (predictedNext.length === 0) {
+      showToast('Оставьте хотя бы один приём пищи в день');
+      setState((prev) => ({ ...prev, mealSlots: [] }));
+      return;
+    }
+
+    resetSwipeDeckProgress();
     setState((prev) => {
-      const exists = prev.mealSlots.includes(slot);
-      if (exists && prev.mealSlots.length === 1) {
-        showToast('Оставьте хотя бы один приём пищи в день');
-        return prev;
-      }
-      const nextSlots = exists
+      const prevExists = prev.mealSlots.includes(slot);
+      const nextSlots = prevExists
         ? prev.mealSlots.filter((s) => s !== slot)
         : [...prev.mealSlots, slot];
-      return { ...prev, mealSlots: nextSlots };
+      if (nextSlots.length === 0) {
+        return { ...prev, mealSlots: [] };
+      }
+      return syncPlanAndItemsForPrefs(prev, {
+        mealSlots: nextSlots,
+        likedDishIds: [],
+        dislikedDishIds: [],
+      });
     });
   };
 
   const handleLunchboxCountChange = (lunchboxCount: number) => {
-    setState((prev) => ({ ...prev, lunchboxCount: Math.min(10, Math.max(1, lunchboxCount)) }));
+    setState((prev) => ({
+      ...prev,
+      lunchboxCount: Math.min(10, Math.max(1, lunchboxCount)),
+    }));
   };
 
   const handleStoreChange = (store: StoreName) => {
-    setState((prev) => ({ ...prev, store }));
-    showToast(`Цены пересчитаны под «${store}»`);
+    if (state.store === store) return;
+    const preserveExistingMenuAndSwaps =
+      state.view === 'list' ||
+      state.view === 'menu' ||
+      state.view === 'now' ||
+      Object.keys(state.daySlotDishes).length > 0;
+
+    setState((prev) => {
+      if (prev.store === store) return prev;
+      if (
+        prev.view === 'list' ||
+        prev.view === 'menu' ||
+        prev.view === 'now' ||
+        Object.keys(prev.daySlotDishes).length > 0
+      ) {
+        return { ...prev, store };
+      }
+      return syncPlanAndItemsForPrefs(prev, { store });
+    });
+    showToast(
+      preserveExistingMenuAndSwaps
+        ? `Цены пересчитаны под «${store}»`
+        : `Цены и подборка пересчитаны под «${store}»`
+    );
   };
 
   const handleBudgetChange = (budget: number) => {
-    setState((prev) => ({ ...prev, budget }));
+    setState((prev) => {
+      if (prev.budget === budget) return prev;
+      return syncPlanAndItemsForPrefs(prev, { budget }, { preservePlan: true });
+    });
   };
 
-  const handlePrepDaysChange = (prepDays: PrepDaysOption) => {
-    setState((prev) => ({ ...prev, prepDays }));
+  const handleEnableAutoAdjustImmediately = () => {
+    setState((prev) =>
+      syncPlanAndItemsForPrefs(prev, { autoAdjustEconomy: true }, { preservePlan: true })
+    );
+    showToast('Автоподстройка под бюджет включена');
+  };
+
+  const handleToggleCookDay = (dayId: WeekDayId) => {
+    if (state.cookDays.includes(dayId) && state.cookDays.length <= 1) {
+      showToast('Выберите хотя бы один день готовки');
+      return;
+    }
+    setState((prev) => {
+      const exists = prev.cookDays.includes(dayId);
+      if (exists && prev.cookDays.length <= 1) return prev;
+      const rawNext = exists
+        ? prev.cookDays.filter((d) => d !== dayId)
+        : [...prev.cookDays, dayId];
+      const cookDays = normalizeCookDays(rawNext);
+      return syncPlanAndItemsForPrefs(prev, { cookDays });
+    });
+  };
+
+  const handleRepeatDaysChange = (repeatDays: RepeatDaysOption) => {
+    setState((prev) => {
+      if (prev.repeatDays === repeatDays) return prev;
+      const prepDays = repeatDays === 1 ? '1' : repeatDays === 3 ? '3' : '2';
+      return syncPlanAndItemsForPrefs(prev, { repeatDays, prepDays });
+    });
+  };
+
+  const handleApplyCookPreset = (
+    rawCookDays: WeekDayId[],
+    repeatDays: RepeatDaysOption
+  ) => {
+    const cookDays = normalizeCookDays(rawCookDays);
+    const prepDays = repeatDays === 1 ? '1' : repeatDays === 3 ? '3' : '2';
+    setState((prev) =>
+      syncPlanAndItemsForPrefs(prev, { cookDays, repeatDays, prepDays })
+    );
   };
 
   const handleLunchboxToggle = () => {
@@ -264,11 +700,12 @@ export default function BatonApp() {
   const handleVitaminsToggle = () => {
     setState((prev) => {
       const next = !prev.includeVitamins;
-      const baseItems = prev.items.filter((i) => !VITAMIN_ITEM_IDS.has(i.id));
-      const allowedVitamins = filterVitaminItemsByPrefs(
-        VITAMIN_ITEMS,
-        prev.hasRestrictions ? prev.excludedTags : []
+      const { tagIds } = resolveEffectiveExclusions(
+        prev.hasRestrictions ? prev.excludedTags : [],
+        prev.customExclusions
       );
+      const baseItems = prev.items.filter((i) => !VITAMIN_ITEM_IDS.has(i.id));
+      const allowedVitamins = filterVitaminItemsByPrefs(VITAMIN_ITEMS, tagIds);
       const nextItems = next
         ? [
             ...baseItems,
@@ -288,76 +725,87 @@ export default function BatonApp() {
   };
 
   const handleDietTypeChange = (dietType: DietType) => {
+    if (state.dietType === dietType) return;
+    resetSwipeDeckProgress();
     setState((prev) => {
-      const nextItems = applyDietAndRestrictions(
-        prev.items,
+      if (prev.dietType === dietType) return prev;
+      return syncPlanAndItemsForPrefs(prev, {
         dietType,
-        prev.hasRestrictions,
-        prev.excludedTags,
-        prev.includeVitamins
-      );
-      return {
-        ...prev,
-        dietType,
-        items: prev.autoAdjustEconomy ? applyEconomyMode(nextItems) : nextItems,
-      };
+        likedDishIds: [],
+        dislikedDishIds: [],
+      });
     });
   };
 
   const handleHasRestrictionsToggle = () => {
+    if (state.excludedTags.length > 0) {
+      resetSwipeDeckProgress();
+    }
     setState((prev) => {
-      const hasRestrictions = !prev.hasRestrictions;
-      const nextItems = applyDietAndRestrictions(
-        prev.items,
-        prev.dietType,
-        hasRestrictions,
-        prev.excludedTags,
-        prev.includeVitamins
-      );
-      return {
-        ...prev,
-        hasRestrictions,
-        items: prev.autoAdjustEconomy ? applyEconomyMode(nextItems) : nextItems,
-      };
+      const nextHasRestrictions = !prev.hasRestrictions;
+      if (prev.excludedTags.length === 0) {
+        return { ...prev, hasRestrictions: nextHasRestrictions };
+      }
+      return syncPlanAndItemsForPrefs(prev, {
+        hasRestrictions: nextHasRestrictions,
+        likedDishIds: [],
+        dislikedDishIds: [],
+      });
     });
   };
 
   const handleToggleExcludedTag = (tagId: string) => {
+    resetSwipeDeckProgress();
     setState((prev) => {
       const exists = prev.excludedTags.includes(tagId);
       const excludedTags = exists
         ? prev.excludedTags.filter((id) => id !== tagId)
         : [...prev.excludedTags, tagId];
-      const nextItems = applyDietAndRestrictions(
-        prev.items,
-        prev.dietType,
-        prev.hasRestrictions,
+      return syncPlanAndItemsForPrefs(prev, {
         excludedTags,
-        prev.includeVitamins
-      );
-      return {
-        ...prev,
-        excludedTags,
-        items: prev.autoAdjustEconomy ? applyEconomyMode(nextItems) : nextItems,
-      };
+        likedDishIds: [],
+        dislikedDishIds: [],
+      });
     });
   };
 
   const handleClearExcludedTags = () => {
-    setState((prev) => {
-      const nextItems = applyDietAndRestrictions(
-        prev.items,
-        prev.dietType,
-        prev.hasRestrictions,
-        [],
-        prev.includeVitamins
-      );
-      return {
-        ...prev,
+    if (state.excludedTags.length === 0 && state.customExclusions.length === 0) return;
+    resetSwipeDeckProgress();
+    setState((prev) =>
+      syncPlanAndItemsForPrefs(prev, {
         excludedTags: [],
-        items: prev.autoAdjustEconomy ? applyEconomyMode(nextItems) : nextItems,
-      };
+        customExclusions: [],
+        likedDishIds: [],
+        dislikedDishIds: [],
+      })
+    );
+  };
+
+  const handleAddCustomExclusion = (term: string) => {
+    const clean = term.trim().toLowerCase();
+    if (clean.length < 2 || state.customExclusions.includes(clean)) return;
+    resetSwipeDeckProgress();
+    setState((prev) => {
+      if (prev.customExclusions.includes(clean)) return prev;
+      return syncPlanAndItemsForPrefs(prev, {
+        customExclusions: [...prev.customExclusions, clean],
+        likedDishIds: [],
+        dislikedDishIds: [],
+      });
     });
+    showToast(`Исключили из меню и списка: ${clean}`);
+  };
+
+  const handleRemoveCustomExclusion = (term: string) => {
+    resetSwipeDeckProgress();
+    setState((prev) =>
+      syncPlanAndItemsForPrefs(prev, {
+        customExclusions: prev.customExclusions.filter((x) => x !== term),
+        likedDishIds: [],
+        dislikedDishIds: [],
+      })
+    );
   };
 
   const handleSwipePrefsChange = useCallback(
@@ -367,21 +815,53 @@ export default function BatonApp() {
       plan: Record<string, Partial<Record<MealSlot, string>>>
     ) => {
       setState((prev) => {
+        const effectiveEaters = getEffectiveEatersFactor(
+          prev.adults,
+          prev.children,
+          prev.portionSize
+        );
+        const { tagIds } = resolveEffectiveExclusions(
+          prev.hasRestrictions ? prev.excludedTags : [],
+          prev.customExclusions
+        );
+        const hasAnyRestriction =
+          prev.hasRestrictions ||
+          tagIds.length > 0 ||
+          prev.customExclusions.length > 0;
         const rebuilt = buildShoppingListForWeeklyPlan(
           plan,
           prev.mealSlots,
           prev.dietType,
-          prev.hasRestrictions,
-          prev.excludedTags,
+          hasAnyRestriction,
+          tagIds,
           prev.includeVitamins,
-          prev.items
+          prev.items,
+          effectiveEaters,
+          prev.customExclusions
         );
+        let finalItems = rebuilt;
+        if (prev.autoAdjustEconomy) {
+          const total = rebuilt
+            .filter((i) => !i.inHome)
+            .reduce((s, i) => s + getItemPriceForStore(i, prev.store, effectiveEaters), 0);
+          finalItems =
+            total > prev.budget
+              ? applyEconomySwapsToBudget(
+                  rebuilt,
+                  prev.budget,
+                  prev.store,
+                  effectiveEaters,
+                  prev.dietType,
+                  tagIds
+                ).items
+              : applyEconomyMode(rebuilt, prev.dietType, tagIds);
+        }
         return {
           ...prev,
           likedDishIds,
           dislikedDishIds,
           daySlotDishes: plan,
-          items: prev.autoAdjustEconomy ? applyEconomyMode(rebuilt) : rebuilt,
+          items: finalItems,
         };
       });
     },
@@ -390,67 +870,53 @@ export default function BatonApp() {
 
   const handleFinishSetup = (targetView: 'list' | 'menu' = 'list') => {
     setState((prev) => {
-      const mealCount = Math.max(1, prev.mealSlots.length);
-      const pools = {
-        breakfast: getMatchingDishesForSlot(
-          'breakfast',
-          prev.dietType,
-          prev.hasRestrictions,
-          prev.excludedTags,
-          prev.budget,
-          prev.people,
-          prev.store,
-          mealCount
-        ),
-        lunch: getMatchingDishesForSlot(
-          'lunch',
-          prev.dietType,
-          prev.hasRestrictions,
-          prev.excludedTags,
-          prev.budget,
-          prev.people,
-          prev.store,
-          mealCount
-        ),
-        dinner: getMatchingDishesForSlot(
-          'dinner',
-          prev.dietType,
-          prev.hasRestrictions,
-          prev.excludedTags,
-          prev.budget,
-          prev.people,
-          prev.store,
-          mealCount
-        ),
-      };
+      const safeSlots =
+        prev.mealSlots.length > 0 ? prev.mealSlots : (['breakfast', 'lunch', 'dinner'] as MealSlot[]);
+      const candidateState = { ...prev, mealSlots: safeSlots };
 
-      // Always rebuild using saved swipe likes & dislikes so zero meals are skipped
-      // and zero rejected dishes sneak back in
-      const nextMap = buildAutoWeeklyPlan(
-        prev.mealSlots,
-        prev.prepDays,
-        new Set(prev.likedDishIds),
-        new Set(prev.dislikedDishIds),
-        pools
-      );
+      if (isPlanCompleteAndValid(candidateState) && prev.items.length > 0) {
+        return {
+          ...candidateState,
+          hasCompletedSetup: true,
+          view: targetView,
+        };
+      }
 
-      const rebuilt = buildShoppingListForWeeklyPlan(
-        nextMap,
-        prev.mealSlots,
-        prev.dietType,
-        prev.hasRestrictions,
-        prev.excludedTags,
-        prev.includeVitamins,
-        prev.items
+      const effectiveEaters = getEffectiveEatersFactor(
+        prev.adults,
+        prev.children,
+        prev.portionSize
       );
+      const result = generateBudgetPlanAndList({
+        budget: prev.budget,
+        people: effectiveEaters,
+        portionSize: prev.portionSize,
+        equipment: prev.equipment,
+        store: prev.store,
+        dietType: prev.dietType,
+        hasRestrictions: prev.hasRestrictions,
+        excludedTags: prev.excludedTags,
+        customExclusions: prev.customExclusions,
+        includeVitamins: prev.includeVitamins,
+        mealSlots: safeSlots,
+        prepDays: prev.prepDays,
+        cookDays: prev.cookDays,
+        repeatDays: prev.repeatDays,
+        likedDishIds: prev.likedDishIds,
+        dislikedDishIds: prev.dislikedDishIds,
+        prevItems: prev.items,
+        autoAdjustEconomy: prev.autoAdjustEconomy,
+      });
 
       return {
-        ...prev,
-        items: prev.autoAdjustEconomy ? applyEconomyMode(rebuilt) : rebuilt,
-        daySlotDishes: nextMap,
+        ...candidateState,
+        items: result.items,
+        daySlotDishes: result.plan,
+        hasCompletedSetup: true,
         view: targetView,
       };
     });
+    pushHistoryEntry(targetView, wizardStep);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     showToast(
       targetView === 'menu'
@@ -462,9 +928,38 @@ export default function BatonApp() {
   const handleAutoAdjustToggle = () => {
     setState((prev) => {
       const next = !prev.autoAdjustEconomy;
+      const effectiveEaters = getEffectiveEatersFactor(
+        prev.adults,
+        prev.children,
+        prev.portionSize
+      );
+      const { tagIds } = resolveEffectiveExclusions(
+        prev.hasRestrictions ? prev.excludedTags : [],
+        prev.customExclusions
+      );
       const restored = restoreStandardItems(prev.items);
-      const nextItems = next ? applyEconomyMode(restored) : restored;
-      const bonus = getEconomySwapSavings(prev.store, restored);
+      const sumBasket = (arr: typeof restored) =>
+        arr
+          .filter((i) => !i.inHome)
+          .reduce((s, i) => s + getItemPriceForStore(i, prev.store, effectiveEaters), 0);
+
+      let nextItems = restored;
+      if (next) {
+        const beforeTotal = sumBasket(restored);
+        nextItems =
+          beforeTotal > prev.budget
+            ? applyEconomySwapsToBudget(
+                restored,
+                prev.budget,
+                prev.store,
+                effectiveEaters,
+                prev.dietType,
+                tagIds
+              ).items
+            : applyEconomyMode(restored, prev.dietType, tagIds);
+      }
+
+      const bonus = Math.max(0, sumBasket(restored) - sumBasket(nextItems));
       showToast(
         next
           ? bonus > 0
@@ -539,6 +1034,7 @@ export default function BatonApp() {
           name: chosen.name,
           unit: chosen.unit,
           price: chosen.price,
+          beforeEconomy: undefined,
           swaps: nextSwaps,
         };
       }),
@@ -587,6 +1083,7 @@ export default function BatonApp() {
   };
 
   const handleOpenSlotRecipe = (dayId: string, slot: MealSlot) => {
+    pushHistoryEntry('now', wizardStep);
     setState((prev) => ({
       ...prev,
       activeDayId: dayId,
@@ -598,6 +1095,19 @@ export default function BatonApp() {
 
   const handleSelectSlotDish = (dayId: string, slot: MealSlot, dishId: string) => {
     setState((prev) => {
+      const effectiveEaters = getEffectiveEatersFactor(
+        prev.adults,
+        prev.children,
+        prev.portionSize
+      );
+      const { tagIds } = resolveEffectiveExclusions(
+        prev.hasRestrictions ? prev.excludedTags : [],
+        prev.customExclusions
+      );
+      const hasAnyRestriction =
+        prev.hasRestrictions ||
+        tagIds.length > 0 ||
+        prev.customExclusions.length > 0;
       const nextPlan = {
         ...prev.daySlotDishes,
         [dayId]: {
@@ -609,15 +1119,34 @@ export default function BatonApp() {
         nextPlan,
         prev.mealSlots,
         prev.dietType,
-        prev.hasRestrictions,
-        prev.excludedTags,
+        hasAnyRestriction,
+        tagIds,
         prev.includeVitamins,
-        prev.items
+        prev.items,
+        effectiveEaters,
+        prev.customExclusions
       );
+      let nextItems = rebuilt;
+      if (prev.autoAdjustEconomy) {
+        const total = rebuilt
+          .filter((i) => !i.inHome)
+          .reduce((s, i) => s + getItemPriceForStore(i, prev.store, effectiveEaters), 0);
+        nextItems =
+          total > prev.budget
+            ? applyEconomySwapsToBudget(
+                rebuilt,
+                prev.budget,
+                prev.store,
+                effectiveEaters,
+                prev.dietType,
+                tagIds
+              ).items
+            : applyEconomyMode(rebuilt, prev.dietType, tagIds);
+      }
       return {
         ...prev,
         daySlotDishes: nextPlan,
-        items: prev.autoAdjustEconomy ? applyEconomyMode(rebuilt) : rebuilt,
+        items: nextItems,
       };
     });
     showToast(`Выбрано на ${MEAL_SLOT_LABELS[slot].toLowerCase()} — список обновлён`);
@@ -651,32 +1180,59 @@ export default function BatonApp() {
     showToast('Вся неделя открыта в демо-режиме');
   };
 
+  const effectiveEaters = getEffectiveEatersFactor(
+    state.adults,
+    state.children,
+    state.portionSize
+  );
+
   const buildShareText = useCallback(() => {
     const lines = state.items
       .filter((i) => !i.inHome)
-      .map((i) => `${i.checked ? '☑' : '☐'} ${i.name} — ${i.unit}`);
+      .map(
+        (i) =>
+          `${i.checked ? '☑' : '☐'} ${i.name} — ${formatScaledItemUnit(i.unit, effectiveEaters, i)}`
+      );
     return `Список «Батон» (${state.store}):\n${lines.join('\n')}`;
-  }, [state.items, state.store]);
+  }, [effectiveEaters, state.items, state.store]);
 
   const handleCopyList = useCallback(async () => {
     const text = buildShareText();
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
+    let copied = false;
+
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      try {
         await navigator.clipboard.writeText(text);
-      } else {
+        copied = true;
+      } catch {
+        copied = false;
+      }
+    }
+
+    if (!copied && typeof document !== 'undefined') {
+      try {
         const ta = document.createElement('textarea');
         ta.value = text;
         ta.setAttribute('readonly', 'true');
         ta.style.position = 'fixed';
+        ta.style.top = '0';
+        ta.style.left = '-9999px';
         ta.style.opacity = '0';
         document.body.appendChild(ta);
+        ta.focus();
         ta.select();
-        document.execCommand('copy');
+        ta.setSelectionRange(0, text.length);
+        copied = document.execCommand('copy');
         document.body.removeChild(ta);
+      } catch {
+        copied = false;
       }
+    }
+
+    if (copied) {
       showToast('Список скопирован — можно отправить в Избранное');
-    } catch {
-      showToast('Не удалось скопировать список');
+    } else {
+      setCopyFallbackText(text);
     }
   }, [buildShareText, showToast]);
 
@@ -696,7 +1252,7 @@ export default function BatonApp() {
     await handleCopyList();
   }, [buildShareText, state.store, handleCopyList]);
 
-  const bounds = getBudgetBounds(state.people);
+  const bounds = getBudgetBounds(effectiveEaters);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F6F4EF] text-[#181816]">
@@ -717,31 +1273,54 @@ export default function BatonApp() {
 
             {state.view === 'setup' && (
               <SetupWizardView
+                step={wizardStep}
+                maxReachedStep={maxReachedStep}
+                onStepChange={handleWizardStepChange}
                 people={state.people}
+                adults={state.adults}
+                childrenCount={state.children}
+                portionSize={state.portionSize}
+                equipment={state.equipment}
                 mealSlots={state.mealSlots}
-                prepDays={state.prepDays}
+                cookDays={state.cookDays}
+                repeatDays={state.repeatDays}
                 lunchbox={state.lunchbox}
                 lunchboxCount={state.lunchboxCount}
                 store={state.store}
                 budget={state.budget}
                 includeVitamins={state.includeVitamins}
+                autoAdjustEconomy={state.autoAdjustEconomy}
                 dietType={state.dietType}
                 hasRestrictions={state.hasRestrictions}
                 excludedTags={state.excludedTags}
+                customExclusions={state.customExclusions}
                 likedDishIds={state.likedDishIds}
                 dislikedDishIds={state.dislikedDishIds}
-                onPeopleChange={handlePeopleChange}
+                swipeCardIdx={swipeCardIdx}
+                swipeHistory={swipeHistory}
+                swipeCompleted={swipeCompleted}
+                onSwipeStateChange={handleSwipeStateChange}
+                onValidationError={showToast}
+                onAdultsChange={handleAdultsChange}
+                onChildrenChange={handleChildrenChange}
+                onPortionSizeChange={handlePortionSizeChange}
+                onToggleEquipment={handleToggleEquipment}
                 onToggleMealSlot={handleToggleMealSlot}
-                onPrepDaysChange={handlePrepDaysChange}
+                onToggleCookDay={handleToggleCookDay}
+                onRepeatDaysChange={handleRepeatDaysChange}
+                onApplyCookPreset={handleApplyCookPreset}
                 onLunchboxToggle={handleLunchboxToggle}
                 onLunchboxCountChange={handleLunchboxCountChange}
                 onStoreChange={handleStoreChange}
                 onBudgetChange={handleBudgetChange}
+                onEnableAutoAdjustImmediately={handleEnableAutoAdjustImmediately}
                 onVitaminsToggle={handleVitaminsToggle}
                 onDietTypeChange={handleDietTypeChange}
                 onHasRestrictionsToggle={handleHasRestrictionsToggle}
                 onToggleExcludedTag={handleToggleExcludedTag}
                 onClearExcludedTags={handleClearExcludedTags}
+                onAddCustomExclusion={handleAddCustomExclusion}
+                onRemoveCustomExclusion={handleRemoveCustomExclusion}
                 onSwipePrefsChange={handleSwipePrefsChange}
                 onOpenCustomBudget={() => setBudgetSheetOpen(true)}
                 onFinishSetup={handleFinishSetup}
@@ -752,14 +1331,19 @@ export default function BatonApp() {
               <ShoppingListView
                 store={state.store}
                 budget={state.budget}
-                people={state.people}
+                adults={state.adults}
+                childrenCount={state.children}
+                portionSize={state.portionSize}
                 mealsCount={Math.max(1, state.mealSlots.length)}
-                prepDays={state.prepDays}
+                cookDays={state.cookDays}
+                repeatDays={state.repeatDays}
                 autoAdjustEconomy={state.autoAdjustEconomy}
                 includeVitamins={state.includeVitamins}
                 dietType={state.dietType}
                 hasRestrictions={state.hasRestrictions}
                 excludedTags={state.excludedTags}
+                customExclusions={state.customExclusions}
+                hasCompletedSetup={state.hasCompletedSetup}
                 pantryHome={state.pantryHome}
                 items={state.items}
                 unlockedAll={state.unlockedAll}
@@ -785,19 +1369,24 @@ export default function BatonApp() {
                 mealSlots={state.mealSlots}
                 daySlotDishes={state.daySlotDishes}
                 items={state.items}
-                prepDays={state.prepDays}
+                cookDays={state.cookDays}
+                repeatDays={state.repeatDays}
                 lunchbox={state.lunchbox}
                 includeVitamins={state.includeVitamins}
-                people={state.people}
+                adults={state.adults}
+                childrenCount={state.children}
+                portionSize={state.portionSize}
+                equipment={state.equipment}
                 store={state.store}
                 budget={state.budget}
                 dietType={state.dietType}
                 hasRestrictions={state.hasRestrictions}
                 excludedTags={state.excludedTags}
+                customExclusions={state.customExclusions}
                 cookedIds={state.cookedIds}
                 onSelectDay={(id) => setState((prev) => ({ ...prev, activeDayId: id }))}
                 onSelectSlotDish={handleSelectSlotDish}
-                onPrepDaysChange={handlePrepDaysChange}
+                onApplyCookPreset={handleApplyCookPreset}
                 onLunchboxToggle={handleLunchboxToggle}
                 onOpenSlotRecipe={handleOpenSlotRecipe}
               />
@@ -814,12 +1403,18 @@ export default function BatonApp() {
                 }
                 mealSlots={state.mealSlots}
                 daySlotDishes={state.daySlotDishes}
-                people={state.people}
+                cookDays={state.cookDays}
+                repeatDays={state.repeatDays}
+                adults={state.adults}
+                childrenCount={state.children}
+                portionSize={state.portionSize}
+                equipment={state.equipment}
                 store={state.store}
                 budget={state.budget}
                 dietType={state.dietType}
                 hasRestrictions={state.hasRestrictions}
                 excludedTags={state.excludedTags}
+                customExclusions={state.customExclusions}
                 lunchbox={state.lunchbox}
                 cookedIds={state.cookedIds}
                 items={state.items}
@@ -855,6 +1450,7 @@ export default function BatonApp() {
       <ProductSwapSheet
         item={swapItem}
         storeMult={STORE_MULTIPLIERS[state.store] || 1}
+        people={effectiveEaters}
         onClose={() => setSwapItemId(null)}
         onApply={handleApplyProductSwap}
       />
@@ -884,6 +1480,49 @@ export default function BatonApp() {
           showToast(`Заметка для «${state.store}» сохранена: ${note}`)
         }
       />
+
+      {/* Fallback copy modal if browser restricts programmatic clipboard */}
+      {copyFallbackText !== null && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Скопировать список покупок"
+          className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-3xl w-full max-w-md p-5 space-y-3.5 shadow-2xl border border-[#E4DFD4]">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-[18px] font-bold text-[#181816]">
+                Список для копирования
+              </h2>
+              <button
+                type="button"
+                aria-label="Закрыть окно копирования"
+                onClick={() => setCopyFallbackText(null)}
+                className="w-9 h-9 rounded-xl bg-[#F6F4EF] flex items-center justify-center text-[#5F5C55] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-[13px] text-[#5F5C55]">
+              Нажмите внутри поля и скопируйте список (Ctrl+C / ⌘C):
+            </p>
+            <textarea
+              readOnly
+              value={copyFallbackText}
+              onFocus={(e) => e.currentTarget.select()}
+              rows={8}
+              className="w-full rounded-2xl border border-[#E4DFD4] bg-[#F6F4EF] p-3 text-[13px] text-[#181816] font-mono focus:outline-none focus:ring-2 focus:ring-[#D95400]"
+            />
+            <button
+              type="button"
+              onClick={() => setCopyFallbackText(null)}
+              className="w-full min-h-[46px] rounded-2xl bg-[#181816] text-white text-[14px] font-semibold cursor-pointer"
+            >
+              Готово
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Non-blocking toast feedback positioned clear of thumb nav */}
       <AnimatePresence>

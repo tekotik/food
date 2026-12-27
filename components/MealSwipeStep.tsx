@@ -1,9 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import Image from 'next/image';
 import {
-  AnimatePresence,
   motion,
   useMotionValue,
   useTransform,
@@ -21,16 +20,18 @@ import {
 } from 'lucide-react';
 import {
   MEAL_SLOT_LABELS,
-  formatMealsCount,
   formatMouths,
+  formatMouthsBreakdown,
   formatRub,
+  getEffectiveEatersFactor,
   getOrderedMealSlots,
-  getPeopleCount,
   type DietType,
+  type EquipmentId,
   type MealSlot,
-  type PeopleOption,
-  type PrepDaysOption,
+  type PortionSize,
+  type RepeatDaysOption,
   type StoreName,
+  type WeekDayId,
 } from '@/lib/baton-data';
 import {
   WEEK_DAYS,
@@ -45,17 +46,30 @@ import {
 } from '@/lib/russian-dishes';
 
 interface MealSwipeStepProps {
-  people: PeopleOption;
+  adults: number;
+  childrenCount: number;
+  portionSize: PortionSize;
+  equipment: EquipmentId[];
   store: StoreName;
   budget: number;
   mealSlots: MealSlot[];
-  prepDays: PrepDaysOption;
+  cookDays: WeekDayId[];
+  repeatDays: RepeatDaysOption;
   includeVitamins: boolean;
   dietType: DietType;
   hasRestrictions: boolean;
   excludedTags: string[];
+  customExclusions: string[];
   likedDishIds: string[];
   dislikedDishIds: string[];
+  cardIdx: number;
+  history: SwipeHistoryEntry[];
+  showSummary: boolean;
+  onSwipeStateChange: (next: {
+    cardIdx: number;
+    history: SwipeHistoryEntry[];
+    showSummary: boolean;
+  }) => void;
   onSwipePrefsChange: (
     likedIds: string[],
     dislikedIds: string[],
@@ -65,26 +79,25 @@ interface MealSwipeStepProps {
   onOpenList: () => void;
 }
 
-interface HistoryEntry {
+export interface SwipeHistoryEntry {
   cardIdx: number;
   dishId: string;
-  action: 'like' | 'skip';
 }
 
 function SwipeCard({
   dish,
   cost,
-  peopleCount,
+  mouthsLabel,
+  displayMouths,
   batchDays,
-  onDecision,
-  isTop,
+  onRate,
 }: {
   dish: RussianSwipeDish;
   cost: number;
-  peopleCount: number;
+  mouthsLabel: string;
+  displayMouths: number;
   batchDays: number;
-  onDecision: (dir: 'like' | 'skip') => void;
-  isTop: boolean;
+  onRate: (dir: 'like' | 'skip') => void;
 }) {
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-220, 0, 220], [-14, 0, 14]);
@@ -93,31 +106,39 @@ function SwipeCard({
 
   const handleDragEnd = (_event: MouseEvent | TouchEvent | PointerEvent, info: PanInfo) => {
     if (info.offset.x > 95 || info.velocity.x > 480) {
-      onDecision('like');
+      onRate('like');
     } else if (info.offset.x < -95 || info.velocity.x < -480) {
-      onDecision('skip');
+      onRate('skip');
     }
   };
 
+  const batchTotal = Math.round(displayMouths * batchDays * 10) / 10;
+  const fmtNum = (n: number) => n.toString().replace('.', ',');
+  const plural = (n: number) => {
+    if (n % 1 !== 0) return 'порции';
+    const m10 = n % 10;
+    const m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) return 'порция';
+    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'порции';
+    return 'порций';
+  };
   const portionsLabel =
     batchDays > 1 && dish.batchFriendly
-      ? `${peopleCount * batchDays} порц. впрок`
-      : `${peopleCount} порц.`;
+      ? `${fmtNum(batchTotal)} ${plural(batchTotal)} впрок`
+      : `${fmtNum(displayMouths)} ${plural(displayMouths)}`;
 
   return (
     <motion.div
-      style={{ x: isTop ? x : 0, rotate: isTop ? rotate : 0 }}
-      drag={isTop ? 'x' : false}
+      data-current-dish-id={dish.id}
+      style={{ x, rotate }}
+      drag="x"
       dragConstraints={{ left: 0, right: 0 }}
       dragElastic={0.8}
-      onDragEnd={isTop ? handleDragEnd : undefined}
-      initial={isTop ? { scale: 0.96, opacity: 0, y: 14 } : { scale: 0.94, opacity: 0.7 }}
-      animate={isTop ? { scale: 1, opacity: 1, y: 0 } : { scale: 0.95, opacity: 0.65, y: 10 }}
-      exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.18 } }}
-      transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-      className={`absolute inset-0 rounded-3xl overflow-hidden bg-white border-2 border-[#E4DFD4] shadow-[0_12px_32px_rgba(24,24,22,0.10)] flex flex-col select-none ${
-        isTop ? 'z-20 cursor-grab active:cursor-grabbing touch-pan-y' : 'z-10 pointer-events-none'
-      }`}
+      onDragEnd={handleDragEnd}
+      initial={{ scale: 0.98, opacity: 0.92, y: 6 }}
+      animate={{ scale: 1, opacity: 1, y: 0 }}
+      transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
+      className="absolute inset-0 rounded-3xl overflow-hidden bg-white border-2 border-[#E4DFD4] shadow-[0_12px_32px_rgba(24,24,22,0.10)] flex flex-col select-none z-20 cursor-grab active:cursor-grabbing touch-pan-y"
     >
       {/* Photo area */}
       <div className="relative flex-1 min-h-[210px] bg-[#EAE5DA] overflow-hidden">
@@ -136,24 +157,20 @@ function SwipeCard({
         />
 
         {/* Swipe stamps */}
-        {isTop && (
-          <>
-            <motion.div
-              style={{ opacity: likeOpacity }}
-              className="absolute top-4 left-4 px-3.5 py-1.5 rounded-xl border-2 border-[#4ADE80] bg-[#133D22]/90 text-[#8CE0A7] font-display text-[17px] font-extrabold tracking-wide uppercase -rotate-6"
-            >
-              Нравится
-            </motion.div>
-            <motion.div
-              style={{ opacity: skipOpacity }}
-              className="absolute top-4 right-4 px-3.5 py-1.5 rounded-xl border-2 border-[#FCA5A5] bg-[#6E1B12]/90 text-[#FECACA] font-display text-[17px] font-extrabold tracking-wide uppercase rotate-6"
-            >
-              Убрать
-            </motion.div>
-          </>
-        )}
+        <motion.div
+          style={{ opacity: likeOpacity }}
+          className="absolute top-4 left-4 px-3.5 py-1.5 rounded-xl border-2 border-[#4ADE80] bg-[#133D22]/90 text-[#8CE0A7] font-display text-[17px] font-extrabold tracking-wide uppercase -rotate-6"
+        >
+          Нравится
+        </motion.div>
+        <motion.div
+          style={{ opacity: skipOpacity }}
+          className="absolute top-4 right-4 px-3.5 py-1.5 rounded-xl border-2 border-[#FCA5A5] bg-[#6E1B12]/90 text-[#FECACA] font-display text-[17px] font-extrabold tracking-wide uppercase rotate-6"
+        >
+          Убрать
+        </motion.div>
 
-        {/* Top context bar: meal slot category (no days!) + estimated cost */}
+        {/* Top context bar */}
         <div className="absolute top-3.5 left-3.5 right-3.5 flex items-center justify-between gap-2 pointer-events-none">
           <span className="px-3 py-1 rounded-xl bg-white/95 text-[#181816] text-[12px] font-bold shadow-sm">
             {MEAL_SLOT_LABELS[dish.slot]}
@@ -181,12 +198,12 @@ function SwipeCard({
         </p>
         <div className="flex items-center justify-between gap-2 text-[12px] font-semibold text-[#3F3D38] pt-0.5">
           <span className="inline-flex items-center gap-1.5 tabular-nums">
-            <Clock className="w-3.5 h-3.5 text-[#D95400]" />
+            <Clock className="w-3.5 h-3.5 text-[#B64600]" />
             {dish.time}
           </span>
           <span className="inline-flex items-center gap-1.5 tabular-nums">
             <Users className="w-3.5 h-3.5 text-[#157A3B]" />
-            {portionsLabel} ({formatMouths(peopleCount)})
+            {portionsLabel} ({mouthsLabel})
           </span>
         </div>
       </div>
@@ -195,23 +212,34 @@ function SwipeCard({
 }
 
 export default function MealSwipeStep({
-  people,
+  adults,
+  childrenCount,
+  portionSize,
+  equipment,
   store,
   budget,
   mealSlots,
-  prepDays,
+  cookDays,
+  repeatDays,
   includeVitamins,
   dietType,
   hasRestrictions,
   excludedTags,
+  customExclusions,
   likedDishIds,
   dislikedDishIds,
+  cardIdx,
+  history,
+  showSummary,
+  onSwipeStateChange,
   onSwipePrefsChange,
   onOpenMenu,
   onOpenList,
 }: MealSwipeStepProps) {
-  const peopleCount = getPeopleCount(people);
-  const batchDays = prepDays === '3' ? 3 : prepDays === '2' ? 2 : 1;
+  const displayMouths = adults + childrenCount * 0.5;
+  const effectiveEaters = getEffectiveEatersFactor(adults, childrenCount, portionSize);
+  const mouthsLabel = formatMouthsBreakdown(adults, childrenCount);
+  const batchDays = repeatDays;
   const orderedSlots = useMemo(() => getOrderedMealSlots(mealSlots), [mealSlots]);
 
   const poolsBySlot = useMemo<Record<MealSlot, RussianSwipeDish[]>>(() => {
@@ -223,9 +251,11 @@ export default function MealSwipeStep({
         hasRestrictions,
         excludedTags,
         budget,
-        people,
+        effectiveEaters,
         store,
-        count
+        count,
+        customExclusions,
+        equipment
       ),
       lunch: getMatchingDishesForSlot(
         'lunch',
@@ -233,9 +263,11 @@ export default function MealSwipeStep({
         hasRestrictions,
         excludedTags,
         budget,
-        people,
+        effectiveEaters,
         store,
-        count
+        count,
+        customExclusions,
+        equipment
       ),
       dinner: getMatchingDishesForSlot(
         'dinner',
@@ -243,93 +275,170 @@ export default function MealSwipeStep({
         hasRestrictions,
         excludedTags,
         budget,
-        people,
+        effectiveEaters,
         store,
-        count
+        count,
+        customExclusions,
+        equipment
       ),
     };
-  }, [budget, dietType, excludedTags, hasRestrictions, mealSlots.length, people, store]);
+  }, [
+    budget,
+    customExclusions,
+    dietType,
+    effectiveEaters,
+    equipment,
+    excludedTags,
+    hasRestrictions,
+    mealSlots.length,
+    store,
+  ]);
 
   const deck = useMemo(
     () => buildPreferenceSwipeDeck(mealSlots, poolsBySlot, 12),
     [mealSlots, poolsBySlot]
   );
 
-  const [cardIdx, setCardIdx] = useState(0);
-  const [history, setHistory] = useState<HistoryEntry[]>([]);
-  const [showSummary, setShowSummary] = useState(false);
+  // Synchronous guard preventing double-decision or off-by-one recording during fast taps/drags
+  const lastRatedRef = useRef<{ idx: number; dishId: string } | null>(null);
 
-  const isComplete = showSummary || cardIdx >= deck.length;
-  const activeDish = !isComplete ? deck[cardIdx] : null;
-  const nextDish = !isComplete && cardIdx + 1 < deck.length ? deck[cardIdx + 1] : null;
+  const safeCardIdx = deck.length > 0 ? Math.min(cardIdx, deck.length) : 0;
+  const isComplete = showSummary || safeCardIdx >= deck.length;
+  const currentDish = !isComplete ? deck[safeCardIdx] ?? null : null;
+  const hasNextDish = !isComplete && safeCardIdx + 1 < deck.length;
+
+  useEffect(() => {
+    lastRatedRef.current = null;
+  }, [safeCardIdx, showSummary]);
 
   const commitPrefs = (nextLiked: string[], nextDisliked: string[]) => {
     const plan = buildAutoWeeklyPlan(
       mealSlots,
-      prepDays,
+      cookDays,
       new Set(nextLiked),
       new Set(nextDisliked),
-      poolsBySlot
+      poolsBySlot,
+      {
+        budget,
+        people: effectiveEaters,
+        store,
+        dietType,
+        hasRestrictions,
+        excludedTags,
+        customExclusions,
+        equipment,
+        includeVitamins,
+      },
+      repeatDays
     );
     onSwipePrefsChange(nextLiked, nextDisliked, plan);
     return plan;
   };
 
-  const handleDecision = (dir: 'like' | 'skip') => {
-    if (!activeDish) return;
+  /** Single unified rating entrypoint bound strictly to `deck[safeCardIdx]` */
+  const rate = (dishId: string, dir: 'like' | 'skip') => {
+    const targetDish = deck[safeCardIdx];
+    if (!targetDish || targetDish.id !== dishId) return;
+    if (
+      lastRatedRef.current?.idx === safeCardIdx &&
+      lastRatedRef.current?.dishId === targetDish.id
+    ) {
+      return;
+    }
+    lastRatedRef.current = { idx: safeCardIdx, dishId: targetDish.id };
 
     const nextLiked =
       dir === 'like'
-        ? Array.from(new Set([...likedDishIds, activeDish.id]))
-        : likedDishIds.filter((id) => id !== activeDish.id);
+        ? Array.from(new Set([...likedDishIds, targetDish.id]))
+        : likedDishIds.filter((id) => id !== targetDish.id);
     const nextDisliked =
       dir === 'skip'
-        ? Array.from(new Set([...dislikedDishIds, activeDish.id]))
-        : dislikedDishIds.filter((id) => id !== activeDish.id);
+        ? Array.from(new Set([...dislikedDishIds, targetDish.id]))
+        : dislikedDishIds.filter((id) => id !== targetDish.id);
 
-    setHistory((prev) => [...prev, { cardIdx, dishId: activeDish.id, action: dir }]);
+    const nextHistory = [...history, { cardIdx: safeCardIdx, dishId: targetDish.id }];
     commitPrefs(nextLiked, nextDisliked);
 
-    const nextIdx = cardIdx + 1;
-    setCardIdx(nextIdx);
-    if (nextIdx >= deck.length) {
-      setShowSummary(true);
-    }
+    const nextIdx = safeCardIdx + 1;
+    onSwipeStateChange({
+      cardIdx: nextIdx,
+      history: nextHistory,
+      showSummary: nextIdx >= deck.length,
+    });
   };
 
   const handleUndo = () => {
     const last = history[history.length - 1];
     if (!last) return;
-    setHistory((prev) => prev.slice(0, -1));
-    setCardIdx(last.cardIdx);
-    setShowSummary(false);
+    lastRatedRef.current = null;
+    const nextHistory = history.slice(0, -1);
     const nextLiked = likedDishIds.filter((id) => id !== last.dishId);
     const nextDisliked = dislikedDishIds.filter((id) => id !== last.dishId);
     commitPrefs(nextLiked, nextDisliked);
+    onSwipeStateChange({
+      cardIdx: last.cardIdx,
+      history: nextHistory,
+      showSummary: false,
+    });
   };
 
   const handleFinishEarly = () => {
     commitPrefs(likedDishIds, dislikedDishIds);
-    setShowSummary(true);
+    onSwipeStateChange({
+      cardIdx: safeCardIdx,
+      history,
+      showSummary: true,
+    });
   };
 
   const handleRestart = () => {
-    setCardIdx(0);
-    setHistory([]);
-    setShowSummary(false);
+    lastRatedRef.current = null;
     commitPrefs([], []);
+    onSwipeStateChange({
+      cardIdx: 0,
+      history: [],
+      showSummary: false,
+    });
   };
 
   const activePlan = useMemo(
     () =>
       buildAutoWeeklyPlan(
         mealSlots,
-        prepDays,
+        cookDays,
         new Set(likedDishIds),
         new Set(dislikedDishIds),
-        poolsBySlot
+        poolsBySlot,
+        {
+          budget,
+          people: effectiveEaters,
+          store,
+          dietType,
+          hasRestrictions,
+          excludedTags,
+          customExclusions,
+          equipment,
+          includeVitamins,
+        },
+        repeatDays
       ),
-    [dislikedDishIds, likedDishIds, mealSlots, poolsBySlot, prepDays]
+    [
+      budget,
+      cookDays,
+      customExclusions,
+      dietType,
+      dislikedDishIds,
+      effectiveEaters,
+      equipment,
+      excludedTags,
+      hasRestrictions,
+      includeVitamins,
+      likedDishIds,
+      mealSlots,
+      poolsBySlot,
+      repeatDays,
+      store,
+    ]
   );
 
   const summary = useMemo(
@@ -337,11 +446,11 @@ export default function MealSwipeStep({
       summarizeWeeklyPlan(
         activePlan,
         mealSlots,
-        people,
+        displayMouths,
         new Set(dislikedDishIds),
         poolsBySlot
       ),
-    [activePlan, dislikedDishIds, mealSlots, people, poolsBySlot]
+    [activePlan, dislikedDishIds, displayMouths, mealSlots, poolsBySlot]
   );
 
   const nutrition = useMemo(
@@ -349,19 +458,28 @@ export default function MealSwipeStep({
       estimatePlanNutrition(
         activePlan,
         mealSlots,
-        people,
+        displayMouths,
         includeVitamins,
         hasRestrictions,
         excludedTags,
-        dietType
+        dietType,
+        portionSize
       ),
-    [activePlan, dietType, excludedTags, hasRestrictions, includeVitamins, mealSlots, people]
+    [
+      activePlan,
+      dietType,
+      displayMouths,
+      excludedTags,
+      hasRestrictions,
+      includeVitamins,
+      mealSlots,
+      portionSize,
+    ]
   );
 
   if (isComplete) {
     return (
       <div className="flex-1 flex flex-col gap-4">
-        {/* Ready banner with explicit meal count check (e.g. 21 из 21) */}
         <div className="rounded-2xl bg-[#E6F5EB] border border-[#BCE3C8] p-4 flex items-start gap-3">
           <span className="w-9 h-9 rounded-xl bg-[#157A3B] text-white flex items-center justify-center shrink-0">
             <Check className="w-5 h-5" strokeWidth={2.8} />
@@ -374,12 +492,11 @@ export default function MealSwipeStep({
               {orderedSlots
                 .map((s) => `${MEAL_SLOT_LABELS[s]}: ${summary.bySlotCount[s]}`)
                 .join(' · ')}{' '}
-              · всего {summary.totalServings} порц. на {formatMouths(peopleCount)}
+              · всего {summary.totalServings} порц. на {formatMouths(displayMouths)}
             </div>
           </div>
         </div>
 
-        {/* Explicit audit of replaced dishes */}
         <div className="rounded-2xl bg-[#F6F4EF] px-4 py-3 text-[13px] text-[#3F3D38] space-y-2">
           <div className="leading-snug">
             <span className="font-semibold text-[#157A3B]">
@@ -414,15 +531,14 @@ export default function MealSwipeStep({
           )}
         </div>
 
-        {/* Compact 7-day proof schedule */}
         <div className="rounded-2xl border border-[#E4DFD4] bg-white p-3.5 space-y-2">
           <div className="text-[13px] font-bold text-[#181816]">
-            Полная неделя ({summary.filledMealsPerPerson} приёмов на 1 человека)
+            Полная неделя ({summary.filledMealsPerPerson} приёмов на 1 рот)
           </div>
           <div className="divide-y divide-[#EFECE5] max-h-[210px] overflow-y-auto pr-1">
             {WEEK_DAYS.map((d) => (
               <div key={d.id} className="py-2 first:pt-0.5 last:pb-0.5 space-y-0.5">
-                <div className="text-[12px] font-bold text-[#D95400]">{d.day}</div>
+                <div className="text-[12px] font-bold text-[#B64600]">{d.day}</div>
                 {orderedSlots.map((slot) => {
                   const dish = findAnyRussianDish(slot, activePlan[d.id]?.[slot]);
                   return (
@@ -445,7 +561,7 @@ export default function MealSwipeStep({
         <div className="rounded-2xl border border-[#E4DFD4] bg-white p-4 space-y-3.5">
           <div>
             <div className="text-[15px] font-bold text-[#181816]">
-              Примерно в день на 1 человека
+              Примерно в день на 1 взрослый рот
             </div>
             <div className="text-[12px] text-[#5F5C55] mt-0.5">
               Чтобы примерно закрывать дневную норму белка и углеводов
@@ -456,7 +572,7 @@ export default function MealSwipeStep({
             <div className="space-y-1.5">
               <div className="flex items-baseline justify-between gap-2 text-[13px]">
                 <span className="font-semibold text-[#181816]">Белки</span>
-                <span className="font-bold text-[#D95400] tabular-nums">
+                <span className="font-bold text-[#B64600] tabular-nums">
                   ~{nutrition.avgProteinG} г из ~{nutrition.proteinNormG} г ({nutrition.proteinPct}%)
                 </span>
               </div>
@@ -483,6 +599,12 @@ export default function MealSwipeStep({
               </div>
             </div>
           </div>
+
+          {nutrition.proteinBoostHint && (
+            <div className="rounded-xl bg-[#FDF2E0] border border-[#F2D194] px-3 py-2 text-[12px] font-semibold text-[#6B3A00] leading-snug">
+              {nutrition.proteinBoostHint}
+            </div>
+          )}
         </div>
 
         {/* Vitamins covered by weekly plan */}
@@ -534,12 +656,11 @@ export default function MealSwipeStep({
           )}
         </div>
 
-        {/* Actions */}
         <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
           <button
             type="button"
             onClick={onOpenList}
-            className="flex-1 min-h-[50px] px-4 rounded-2xl bg-[#D95400] hover:bg-[#B64600] text-white text-[15px] font-bold cursor-pointer transition active:scale-[0.98]"
+            className="flex-1 min-h-[50px] px-4 rounded-2xl bg-[#C44800] hover:bg-[#A63D00] text-white text-[15px] font-bold cursor-pointer transition active:scale-[0.98]"
           >
             Список в магазин
           </button>
@@ -571,12 +692,12 @@ export default function MealSwipeStep({
           <h1 className="font-display text-[22px] sm:text-[25px] font-bold tracking-tight text-[#181816] leading-tight">
             Что любите есть?
           </h1>
-          <span className="text-[13px] font-bold text-[#D95400] whitespace-nowrap shrink-0 tabular-nums">
-            {cardIdx + 1} / {deck.length}
+          <span className="text-[13px] font-bold text-[#B64600] whitespace-nowrap shrink-0 tabular-nums">
+            {safeCardIdx + 1} / {deck.length}
           </span>
         </div>
         <p className="text-[13px] text-[#5F5C55] leading-snug">
-          Вправо — нравится (включим в рацион). Влево — убрать (заменим другим, без пропусков). Порции считаем на {formatMouths(peopleCount)}.
+          Вправо — нравится (включим в рацион). Влево — убрать (заменим другим, без пропусков). Порции считаем на {mouthsLabel}.
         </p>
       </div>
 
@@ -585,7 +706,7 @@ export default function MealSwipeStep({
         <div className="flex-1 h-1.5 rounded-full bg-[#EAE5DA] overflow-hidden">
           <div
             className="h-full bg-[#D95400] rounded-full transition-all duration-200"
-            style={{ width: `${Math.round(((cardIdx + 1) / deck.length) * 100)}%` }}
+            style={{ width: `${Math.round(((safeCardIdx + 1) / deck.length) * 100)}%` }}
           />
         </div>
         <div className="flex items-center gap-2.5 shrink-0 tabular-nums">
@@ -596,39 +717,33 @@ export default function MealSwipeStep({
 
       {/* Interactive card deck */}
       <div className="relative w-full h-[365px] sm:h-[390px] mx-auto">
-        {nextDish && (
-          <SwipeCard
-            key={`bg-${nextDish.id}`}
-            dish={nextDish}
-            cost={estimateDishCost(nextDish, people, store)}
-            peopleCount={peopleCount}
-            batchDays={batchDays}
-            onDecision={handleDecision}
-            isTop={false}
+        {hasNextDish && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-3 -bottom-2 top-3 rounded-3xl bg-[#FAF8F4] border-2 border-[#E4DFD4] shadow-[0_6px_18px_rgba(24,24,22,0.06)] z-10 pointer-events-none"
           />
         )}
 
-        <AnimatePresence mode="popLayout">
-          {activeDish && (
-            <SwipeCard
-              key={`top-${activeDish.id}-${cardIdx}`}
-              dish={activeDish}
-              cost={estimateDishCost(activeDish, people, store)}
-              peopleCount={peopleCount}
-              batchDays={batchDays}
-              onDecision={handleDecision}
-              isTop
-            />
-          )}
-        </AnimatePresence>
+        {currentDish && (
+          <SwipeCard
+            key={currentDish.id}
+            dish={currentDish}
+            cost={estimateDishCost(currentDish, effectiveEaters, store)}
+            mouthsLabel={mouthsLabel}
+            displayMouths={displayMouths}
+            batchDays={batchDays}
+            onRate={(dir) => rate(currentDish.id, dir)}
+          />
+        )}
       </div>
 
-      {/* Big thumb-friendly swipe controls */}
+      {/* Big thumb-friendly swipe controls strictly bound to currentDish */}
       <div className="flex items-center justify-center gap-3 pt-1">
         <button
           type="button"
-          onClick={() => handleDecision('skip')}
-          aria-label="Убрать это блюдо"
+          disabled={!currentDish}
+          onClick={() => currentDish && rate(currentDish.id, 'skip')}
+          aria-label={currentDish ? `Убрать: ${currentDish.dish}` : 'Убрать это блюдо'}
           className="flex-1 max-w-[148px] min-h-[54px] px-4 rounded-2xl border-2 border-[#F0BFB8] bg-[#FDF0EE] hover:bg-[#FCE3DF] text-[#B42318] text-[15px] font-bold inline-flex items-center justify-center gap-2 transition active:scale-[0.96] cursor-pointer"
         >
           <X className="w-5 h-5" strokeWidth={2.8} />
@@ -647,8 +762,9 @@ export default function MealSwipeStep({
 
         <button
           type="button"
-          onClick={() => handleDecision('like')}
-          aria-label="Нравится это блюдо"
+          disabled={!currentDish}
+          onClick={() => currentDish && rate(currentDish.id, 'like')}
+          aria-label={currentDish ? `Нравится: ${currentDish.dish}` : 'Нравится это блюдо'}
           className="flex-1 max-w-[148px] min-h-[54px] px-4 rounded-2xl border-2 border-[#157A3B] bg-[#157A3B] hover:bg-[#116430] text-white text-[15px] font-bold inline-flex items-center justify-center gap-2 shadow-[0_6px_16px_rgba(21,122,59,0.22)] transition active:scale-[0.96] cursor-pointer"
         >
           <Heart className="w-5 h-5" strokeWidth={2.4} />
@@ -656,11 +772,10 @@ export default function MealSwipeStep({
         </button>
       </div>
 
-      {/* Quick finish anytime */}
       <button
         type="button"
         onClick={handleFinishEarly}
-        className="text-[13px] font-semibold text-[#5F5C55] hover:text-[#D95400] inline-flex items-center justify-center gap-1.5 pt-0.5 cursor-pointer"
+        className="text-[13px] font-semibold text-[#5F5C55] hover:text-[#B64600] inline-flex items-center justify-center gap-1.5 pt-0.5 cursor-pointer"
       >
         <Sparkles className="w-3.5 h-3.5" />
         <span>Собрать рацион прямо сейчас</span>

@@ -25,7 +25,7 @@ export default function MobileBottomNav({
     { id: 'list', label: 'Список', icon: ShoppingBasket },
     { id: 'menu', label: 'Меню', icon: CalendarDays },
     { id: 'now', label: 'Рецепт', icon: ChefHat },
-    { id: 'setup', label: 'Подбор', icon: SlidersHorizontal },
+    { id: 'setup', label: 'Настройки', icon: SlidersHorizontal },
   ];
 
   return (
@@ -43,7 +43,7 @@ export default function MobileBottomNav({
               type="button"
               onClick={() => onNavigate(tab.id)}
               className={`relative h-full flex flex-col items-center justify-center gap-0.5 transition active:scale-[0.96] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D95400] ${
-                active ? 'text-[#D95400]' : 'text-[#5F5C55]'
+                active ? 'text-[#B64600]' : 'text-[#5F5C55]'
               }`}
             >
               {active && (
