@@ -30,6 +30,7 @@ import {
   createInitialState,
   filterVitaminItemsByPrefs,
   formatPlusRub,
+  formatRub,
   formatScaledItemUnit,
   getActiveBasketTotal,
   getBudgetBounds,
@@ -217,6 +218,9 @@ function syncPlanAndItemsForPrefs(
         next.repeatDays
       );
 
+  const shouldResetBaseline =
+    options?.resetEarnedBaseline ?? !canKeepExistingPlan;
+
   const rebuilt = buildShoppingListForWeeklyPlan(
     nextPlan,
     next.mealSlots,
@@ -226,7 +230,8 @@ function syncPlanAndItemsForPrefs(
     next.includeVitamins,
     next.items,
     effectiveEaters,
-    next.customExclusions
+    next.customExclusions,
+    { preserveCustomizations: !shouldResetBaseline }
   );
 
   let finalItems = rebuilt;
@@ -248,8 +253,6 @@ function syncPlanAndItemsForPrefs(
     }
   }
 
-  const shouldResetBaseline =
-    options?.resetEarnedBaseline ?? !canKeepExistingPlan;
   const nextBasketTotal = getActiveBasketTotal(
     finalItems,
     next.store,
@@ -265,7 +268,7 @@ function syncPlanAndItemsForPrefs(
       ? nextBasketTotal
       : (next.earnedBaselineTotal ?? nextBasketTotal),
     earnedLastDepositSnapshot: shouldResetBaseline
-      ? null
+      ? nextBasketTotal
       : next.earnedLastDepositSnapshot,
     earnedLastActionReason: shouldResetBaseline
       ? null
@@ -292,12 +295,23 @@ export default function BatonApp() {
   // Toast feedback
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const regenToastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), 2600);
   }, []);
+
+  const scheduleRegenToast = useCallback(
+    (message: string) => {
+      if (regenToastTimer.current) clearTimeout(regenToastTimer.current);
+      regenToastTimer.current = setTimeout(() => {
+        showToast(message);
+      }, 450);
+    },
+    [showToast]
+  );
 
   // Load saved state cleanly after hydration
   useEffect(() => {
@@ -518,6 +532,7 @@ export default function BatonApp() {
   useEffect(() => {
     return () => {
       if (toastTimer.current) clearTimeout(toastTimer.current);
+      if (regenToastTimer.current) clearTimeout(regenToastTimer.current);
     };
   }, []);
 
@@ -547,10 +562,12 @@ export default function BatonApp() {
             prev.children,
             prev.portionSize
           );
+          const baseline = getActiveBasketTotal(prev.items, prev.store, eff);
           return {
             ...prev,
             view: target,
-            earnedBaselineTotal: getActiveBasketTotal(prev.items, prev.store, eff),
+            earnedBaselineTotal: baseline,
+            earnedLastDepositSnapshot: baseline,
           };
         }
         return { ...prev, view: target };
@@ -604,36 +621,42 @@ export default function BatonApp() {
   );
 
   const handleAdultsChange = (adults: number) => {
+    if (state.adults === adults) return;
     setState((prev) => {
       if (prev.adults === adults) return prev;
       return syncPlanAndItemsForPrefs(
         prev,
         { adults },
-        { preservePlan: true, resetEarnedBaseline: true }
+        { preservePlan: false, resetEarnedBaseline: true }
       );
     });
+    scheduleRegenToast('Список пересобран под новое число ртов');
   };
 
   const handleChildrenChange = (children: number) => {
+    if (state.children === children) return;
     setState((prev) => {
       if (prev.children === children) return prev;
       return syncPlanAndItemsForPrefs(
         prev,
         { children },
-        { preservePlan: true, resetEarnedBaseline: true }
+        { preservePlan: false, resetEarnedBaseline: true }
       );
     });
+    scheduleRegenToast('Список пересобран с учётом детей');
   };
 
   const handlePortionSizeChange = (portionSize: PortionSize) => {
+    if (state.portionSize === portionSize) return;
     setState((prev) => {
       if (prev.portionSize === portionSize) return prev;
       return syncPlanAndItemsForPrefs(
         prev,
         { portionSize },
-        { preservePlan: true, resetEarnedBaseline: true }
+        { preservePlan: false, resetEarnedBaseline: true }
       );
     });
+    scheduleRegenToast('Список пересобран под размер порций');
   };
 
   const handleToggleEquipment = (eq: EquipmentId) => {
@@ -695,12 +718,11 @@ export default function BatonApp() {
 
   const handleStoreChange = (store: StoreName) => {
     if (state.store === store) return;
-    const preserveExistingMenuAndSwaps =
+    const isComparisonView =
       state.view === 'list' ||
       state.view === 'menu' ||
       state.view === 'now' ||
-      state.view === 'earned' ||
-      Object.keys(state.daySlotDishes).length > 0;
+      state.view === 'earned';
 
     setState((prev) => {
       if (prev.store === store) return prev;
@@ -708,8 +730,7 @@ export default function BatonApp() {
         prev.view === 'list' ||
         prev.view === 'menu' ||
         prev.view === 'now' ||
-        prev.view === 'earned' ||
-        Object.keys(prev.daySlotDishes).length > 0
+        prev.view === 'earned'
       ) {
         return {
           ...prev,
@@ -717,20 +738,30 @@ export default function BatonApp() {
           earnedLastActionReason: `Смена магазина на ${store}`,
         };
       }
-      return syncPlanAndItemsForPrefs(prev, { store });
+      return syncPlanAndItemsForPrefs(
+        prev,
+        { store },
+        { preservePlan: false, resetEarnedBaseline: true }
+      );
     });
     showToast(
-      preserveExistingMenuAndSwaps
+      isComparisonView
         ? `Цены пересчитаны под «${store}»`
-        : `Цены и подборка пересчитаны под «${store}»`
+        : `Список пересобран под магазин «${store}»`
     );
   };
 
   const handleBudgetChange = (budget: number) => {
+    if (state.budget === budget) return;
     setState((prev) => {
       if (prev.budget === budget) return prev;
-      return syncPlanAndItemsForPrefs(prev, { budget }, { preservePlan: true });
+      return syncPlanAndItemsForPrefs(
+        prev,
+        { budget },
+        { preservePlan: false, resetEarnedBaseline: true }
+      );
     });
+    scheduleRegenToast(`Список пересобран под бюджет ${formatRub(budget)}`);
   };
 
   const handleEnableAutoAdjustImmediately = () => {
@@ -956,7 +987,7 @@ export default function BatonApp() {
     []
   );
 
-  const handleFinishSetup = (targetView: 'list' | 'menu' = 'list') => {
+  const handleFinishSetup = (targetView: 'list' | 'menu' | 'now' | 'earned' = 'list') => {
     setState((prev) => {
       const safeSlots =
         prev.mealSlots.length > 0 ? prev.mealSlots : (['breakfast', 'lunch', 'dinner'] as MealSlot[]);
@@ -967,27 +998,55 @@ export default function BatonApp() {
         prev.portionSize
       );
 
-      if (isPlanCompleteAndValid(candidateState) && prev.items.length > 0) {
+      if (isPlanCompleteAndValid(candidateState)) {
+        const { tagIds } = resolveEffectiveExclusions(
+          prev.hasRestrictions ? prev.excludedTags : [],
+          prev.customExclusions
+        );
+        const hasAnyRestriction =
+          prev.hasRestrictions || tagIds.length > 0 || prev.customExclusions.length > 0;
+        const rebuilt = buildShoppingListForWeeklyPlan(
+          candidateState.daySlotDishes,
+          safeSlots,
+          prev.dietType,
+          hasAnyRestriction,
+          tagIds,
+          prev.includeVitamins,
+          [],
+          effectiveEaters,
+          prev.customExclusions,
+          { preserveCustomizations: false }
+        );
+        let syncedItems = rebuilt;
+        if (prev.autoAdjustEconomy) {
+          const total = rebuilt
+            .filter((i) => !i.inHome)
+            .reduce((s, i) => s + getItemPriceForStore(i, prev.store, effectiveEaters), 0);
+          syncedItems =
+            total > prev.budget
+              ? applyEconomySwapsToBudget(
+                  rebuilt,
+                  prev.budget,
+                  prev.store,
+                  effectiveEaters,
+                  prev.dietType,
+                  tagIds
+                ).items
+              : applyEconomyMode(rebuilt, prev.dietType, tagIds);
+        }
         const currentTotal = getActiveBasketTotal(
-          prev.items,
+          syncedItems,
           prev.store,
           effectiveEaters
         );
-        const shouldStartFreshCounter =
-          !prev.hasCompletedSetup || prev.earnedBaselineTotal === null;
         return {
           ...candidateState,
+          items: syncedItems,
           hasCompletedSetup: true,
           view: targetView,
-          earnedBaselineTotal: shouldStartFreshCounter
-            ? currentTotal
-            : prev.earnedBaselineTotal,
-          earnedLastDepositSnapshot: shouldStartFreshCounter
-            ? null
-            : prev.earnedLastDepositSnapshot,
-          earnedLastActionReason: shouldStartFreshCounter
-            ? null
-            : prev.earnedLastActionReason,
+          earnedBaselineTotal: currentTotal,
+          earnedLastDepositSnapshot: currentTotal,
+          earnedLastActionReason: null,
         };
       }
 
@@ -1008,7 +1067,7 @@ export default function BatonApp() {
         repeatDays: prev.repeatDays,
         likedDishIds: prev.likedDishIds,
         dislikedDishIds: prev.dislikedDishIds,
-        prevItems: prev.items,
+        prevItems: [],
         autoAdjustEconomy: prev.autoAdjustEconomy,
       });
 
@@ -1025,7 +1084,7 @@ export default function BatonApp() {
         hasCompletedSetup: true,
         view: targetView,
         earnedBaselineTotal: startingTotal,
-        earnedLastDepositSnapshot: null,
+        earnedLastDepositSnapshot: startingTotal,
         earnedLastActionReason: null,
       };
     });
@@ -1034,7 +1093,11 @@ export default function BatonApp() {
     showToast(
       targetView === 'menu'
         ? 'Меню на 7 дней собрано — все приёмы пищи заполнены'
-        : 'Список покупок обновлён под выбранные блюда'
+        : targetView === 'now'
+          ? 'Рецепт на сегодня готов'
+          : targetView === 'earned'
+            ? 'Открыта копилка экономии'
+            : `Список пересобран под бюджет ${formatRub(state.budget)}`
     );
   };
 
@@ -1572,6 +1635,8 @@ export default function BatonApp() {
                 hasRestrictions={state.hasRestrictions}
                 excludedTags={state.excludedTags}
                 customExclusions={state.customExclusions}
+                likedDishIds={state.likedDishIds}
+                dislikedDishIds={state.dislikedDishIds}
                 cookedIds={state.cookedIds}
                 onSelectDay={(id) => setState((prev) => ({ ...prev, activeDayId: id }))}
                 onSelectSlotDish={handleSelectSlotDish}
@@ -1604,6 +1669,8 @@ export default function BatonApp() {
                 hasRestrictions={state.hasRestrictions}
                 excludedTags={state.excludedTags}
                 customExclusions={state.customExclusions}
+                likedDishIds={state.likedDishIds}
+                dislikedDishIds={state.dislikedDishIds}
                 lunchbox={state.lunchbox}
                 cookedIds={state.cookedIds}
                 items={state.items}

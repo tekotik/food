@@ -40,7 +40,9 @@ import {
   estimateDishCost,
   estimatePlanNutrition,
   findAnyRussianDish,
+  generateBudgetPlanAndList,
   getMatchingDishesForSlot,
+  getSafeDishesForSlot,
   summarizeWeeklyPlan,
   type RussianSwipeDish,
 } from '@/lib/russian-dishes';
@@ -77,6 +79,8 @@ interface MealSwipeStepProps {
   ) => void;
   onOpenMenu: () => void;
   onOpenList: () => void;
+  onOpenNow?: () => void;
+  onOpenEarned?: () => void;
 }
 
 export interface SwipeHistoryEntry {
@@ -235,6 +239,8 @@ export default function MealSwipeStep({
   onSwipePrefsChange,
   onOpenMenu,
   onOpenList,
+  onOpenNow,
+  onOpenEarned,
 }: MealSwipeStepProps) {
   const displayMouths = adults + childrenCount * 0.5;
   const effectiveEaters = getEffectiveEatersFactor(adults, childrenCount, portionSize);
@@ -294,9 +300,38 @@ export default function MealSwipeStep({
     store,
   ]);
 
+  const deckPoolsBySlot = useMemo<Record<MealSlot, RussianSwipeDish[]>>(() => {
+    return {
+      breakfast: getSafeDishesForSlot(
+        'breakfast',
+        dietType,
+        hasRestrictions,
+        excludedTags,
+        customExclusions,
+        equipment
+      ),
+      lunch: getSafeDishesForSlot(
+        'lunch',
+        dietType,
+        hasRestrictions,
+        excludedTags,
+        customExclusions,
+        equipment
+      ),
+      dinner: getSafeDishesForSlot(
+        'dinner',
+        dietType,
+        hasRestrictions,
+        excludedTags,
+        customExclusions,
+        equipment
+      ),
+    };
+  }, [customExclusions, dietType, equipment, excludedTags, hasRestrictions]);
+
   const deck = useMemo(
-    () => buildPreferenceSwipeDeck(mealSlots, poolsBySlot, 12),
-    [mealSlots, poolsBySlot]
+    () => buildPreferenceSwipeDeck(mealSlots, deckPoolsBySlot, 12),
+    [deckPoolsBySlot, mealSlots]
   );
 
   // Synchronous guard preventing double-decision or off-by-one recording during fast taps/drags
@@ -478,8 +513,106 @@ export default function MealSwipeStep({
   );
 
   if (isComplete) {
+    const basketEst = (() => {
+      const generated = generateBudgetPlanAndList({
+        budget,
+        people: effectiveEaters,
+        portionSize,
+        equipment,
+        store,
+        dietType,
+        hasRestrictions,
+        excludedTags,
+        customExclusions,
+        includeVitamins,
+        mealSlots,
+        cookDays,
+        repeatDays,
+        likedDishIds,
+        dislikedDishIds,
+      });
+      return generated.actualTotal;
+    })();
+    const lowEst = Math.round((basketEst * 0.9) / 10) * 10;
+    const highEst = Math.round((basketEst * 1.1) / 10) * 10;
+    const budgetDiffEst = budget - basketEst;
+
     return (
       <div className="flex-1 flex flex-col gap-4">
+        {/* Prominent top price summary & clear next-step actions */}
+        <div className="rounded-3xl bg-[#181816] text-white p-5 space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="text-[12px] font-medium text-white/70">
+                Ориентир корзины ({store} · запас ±10%)
+              </div>
+              <div className="font-display text-[30px] sm:text-[34px] font-bold leading-tight tracking-tight tabular-nums mt-0.5">
+                {formatRub(lowEst)} – {formatRub(highEst)}
+              </div>
+              <div className="text-[14px] text-white/80 mt-1 tabular-nums">
+                Расчёт: ~{formatRub(basketEst)} ·{' '}
+                <span
+                  className={
+                    budgetDiffEst >= 0
+                      ? 'text-[#8CE0A7] font-semibold'
+                      : 'text-[#FCA5A5] font-semibold'
+                  }
+                >
+                  {budgetDiffEst >= 0
+                    ? `в бюджете (${formatRub(budget)})`
+                    : `выше бюджета на ~${formatRub(-budgetDiffEst)}`}
+                </span>
+              </div>
+            </div>
+            <span className="w-10 h-10 rounded-xl bg-[#157A3B] text-white flex items-center justify-center shrink-0">
+              <Check className="w-5 h-5" strokeWidth={2.8} />
+            </span>
+          </div>
+
+          <div className="pt-3 border-t border-white/15 space-y-2">
+            <div className="text-[13px] font-semibold text-white/80">
+              Куда перейти дальше:
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={onOpenList}
+                className="min-h-[54px] px-4 rounded-2xl bg-[#D95400] hover:bg-[#B64600] text-white text-[15px] font-bold cursor-pointer transition active:scale-[0.98]"
+              >
+                1. Список в магазин
+              </button>
+              <button
+                type="button"
+                onClick={onOpenMenu}
+                className="min-h-[54px] px-4 rounded-2xl bg-white/15 hover:bg-white/25 text-white text-[15px] font-semibold cursor-pointer transition active:scale-[0.98]"
+              >
+                2. Меню на 7 дней
+              </button>
+              {onOpenNow && (
+                <button
+                  type="button"
+                  onClick={onOpenNow}
+                  className="min-h-[48px] px-4 rounded-2xl bg-white/10 hover:bg-white/20 text-white text-[14px] font-semibold cursor-pointer transition active:scale-[0.98]"
+                >
+                  3. Рецепт на сегодня
+                </button>
+              )}
+              {onOpenEarned && (
+                <button
+                  type="button"
+                  onClick={onOpenEarned}
+                  className="min-h-[48px] px-4 rounded-2xl bg-[#133D22] hover:bg-[#194F2D] border border-[#2C7A47] text-[#8CE0A7] text-[14px] font-semibold cursor-pointer transition active:scale-[0.98]"
+                >
+                  4. Копилка экономии
+                </button>
+              )}
+            </div>
+            <p className="text-[12px] text-white/65 leading-snug pt-0.5">
+              Экономия считается от стартового списка: когда отмечаете «Есть дома» или выбираете замену дешевле.
+            </p>
+          </div>
+        </div>
+
         <div className="rounded-2xl bg-[#E6F5EB] border border-[#BCE3C8] p-4 flex items-start gap-3">
           <span className="w-9 h-9 rounded-xl bg-[#157A3B] text-white flex items-center justify-center shrink-0">
             <Check className="w-5 h-5" strokeWidth={2.8} />
@@ -716,7 +849,7 @@ export default function MealSwipeStep({
       </div>
 
       {/* Interactive card deck */}
-      <div className="relative w-full h-[365px] sm:h-[390px] mx-auto">
+      <div className="relative w-full max-w-[460px] h-[410px] sm:h-[435px] mx-auto">
         {hasNextDish && (
           <div
             aria-hidden="true"
@@ -737,16 +870,16 @@ export default function MealSwipeStep({
         )}
       </div>
 
-      {/* Big thumb-friendly swipe controls strictly bound to currentDish */}
-      <div className="flex items-center justify-center gap-3 pt-1">
+      {/* Big full-width senior-friendly swipe controls strictly bound to currentDish */}
+      <div className="flex items-center gap-2.5 pt-1">
         <button
           type="button"
           disabled={!currentDish}
           onClick={() => currentDish && rate(currentDish.id, 'skip')}
           aria-label={currentDish ? `Убрать: ${currentDish.dish}` : 'Убрать это блюдо'}
-          className="flex-1 max-w-[148px] min-h-[54px] px-4 rounded-2xl border-2 border-[#F0BFB8] bg-[#FDF0EE] hover:bg-[#FCE3DF] text-[#B42318] text-[15px] font-bold inline-flex items-center justify-center gap-2 transition active:scale-[0.96] cursor-pointer"
+          className="flex-1 min-h-[56px] px-4 rounded-2xl border-2 border-[#F0BFB8] bg-[#FDF0EE] hover:bg-[#FCE3DF] text-[#B42318] text-[16px] font-bold inline-flex items-center justify-center gap-2 transition active:scale-[0.96] cursor-pointer"
         >
-          <X className="w-5 h-5" strokeWidth={2.8} />
+          <X className="w-5 h-5 shrink-0" strokeWidth={2.8} />
           <span>Убрать</span>
         </button>
 
@@ -755,9 +888,9 @@ export default function MealSwipeStep({
           onClick={handleUndo}
           disabled={history.length === 0}
           aria-label="Вернуть прошлую карточку"
-          className="min-w-[52px] min-h-[54px] rounded-2xl border-2 border-[#E4DFD4] bg-white hover:bg-[#F6F4EF] text-[#5F5C55] disabled:opacity-35 inline-flex items-center justify-center transition active:scale-[0.96] cursor-pointer"
+          className="min-w-[54px] min-h-[56px] rounded-2xl border-2 border-[#E4DFD4] bg-white hover:bg-[#F6F4EF] text-[#5F5C55] disabled:opacity-35 inline-flex items-center justify-center transition active:scale-[0.96] cursor-pointer shrink-0"
         >
-          <RotateCcw className="w-4 h-4" />
+          <RotateCcw className="w-5 h-5" />
         </button>
 
         <button
@@ -765,9 +898,9 @@ export default function MealSwipeStep({
           disabled={!currentDish}
           onClick={() => currentDish && rate(currentDish.id, 'like')}
           aria-label={currentDish ? `Нравится: ${currentDish.dish}` : 'Нравится это блюдо'}
-          className="flex-1 max-w-[148px] min-h-[54px] px-4 rounded-2xl border-2 border-[#157A3B] bg-[#157A3B] hover:bg-[#116430] text-white text-[15px] font-bold inline-flex items-center justify-center gap-2 shadow-[0_6px_16px_rgba(21,122,59,0.22)] transition active:scale-[0.96] cursor-pointer"
+          className="flex-1 min-h-[56px] px-4 rounded-2xl border-2 border-[#157A3B] bg-[#157A3B] hover:bg-[#116430] text-white text-[16px] font-bold inline-flex items-center justify-center gap-2 shadow-[0_6px_16px_rgba(21,122,59,0.22)] transition active:scale-[0.96] cursor-pointer"
         >
-          <Heart className="w-5 h-5" strokeWidth={2.4} />
+          <Heart className="w-5 h-5 shrink-0" strokeWidth={2.4} />
           <span>Нравится</span>
         </button>
       </div>

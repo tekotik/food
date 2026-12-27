@@ -267,6 +267,7 @@ export default function StartView({ onNavigate }: StartViewProps) {
               src="/images/dish-lunchbox-prep.jpg"
               alt="Стеклянные контейнеры с домашними котлетами, крупой и свежим салатом на утро"
               fill
+              loading="lazy"
               sizes="(max-width: 1024px) 100vw, 50vw"
               referrerPolicy="no-referrer"
               className="object-cover"

@@ -201,6 +201,12 @@ export const STORE_MULTIPLIERS: Record<StoreName, number> = {
   'Чижик': 0.9,
 };
 
+export const CHEAP_STORE_THRESHOLD = 0.91;
+
+export function isCheapStore(store: StoreName): boolean {
+  return STORE_MULTIPLIERS[store] <= CHEAP_STORE_THRESHOLD;
+}
+
 // Реальные зафиксированные цены из отчёта Shopoclick СПб (ноябрь 2026) для совпадающих позиций.
 // Используются, пока пользователь не заменил позицию на другой товар.
 export const SHOPOCLICK_SPB_NOV_2026_ITEM_PRICES: Record<
@@ -1113,7 +1119,7 @@ export const INITIAL_MENU_DAYS: MenuDay[] = [
     dish: 'Котлеты с рисом и свежими огурцами',
     time: '25 мин',
     portions: '4 порции',
-    image: '/images/dish-lunchbox-prep.jpg',
+    image: '/images/dishes/ru-dn-chicken-cutlets.webp',
     leftover: 'Удобный перекус в дорогу на выходные',
     locked: true,
     note: 'Используем оставшийся фарш, чтобы ничего не пропало к выходным.',
@@ -1137,7 +1143,7 @@ export const INITIAL_MENU_DAYS: MenuDay[] = [
     dish: 'Лёгкий суп из остатков овощей и курицы',
     time: '30 мин',
     portions: '4 порции',
-    image: '/images/dish-soup-cabbage.jpg',
+    image: '/images/dishes/ru-ln-lean-shchi.webp',
     leftover: 'Освобождаем холодильник без потерь',
     locked: true,
     note: 'Спокойный субботний обед из продуктов, которые уже куплены.',
@@ -1160,7 +1166,7 @@ export const INITIAL_MENU_DAYS: MenuDay[] = [
     dish: 'Сытная паста с зеленью и жареным луком',
     time: '20 мин',
     portions: '4 порции',
-    image: '/images/dish-chicken-pasta.jpg',
+    image: '/images/dishes/ru-dn-pasta-onion.webp',
     leftover: 'Закрываем неделю без новых трат',
     locked: true,
     note: 'Идеальный финал недели: траты — 0 ₽, всё уже дома.',
@@ -2671,7 +2677,7 @@ export const SLOT_RECIPE_OPTIONS: Record<MealSlot, SlotRecipeOption[]> = {
       dish: 'Яичница-болтунья с батоном и свежим укропом',
       time: '10 мин',
       portions: '2 порции',
-      image: '/images/hero-baton-table.jpg',
+      image: '/images/dishes/ru-bf-eggs-toast.webp',
       note: 'Быстрый тёплый завтрак из базовых продуктов — сытно до самого обеда.',
       requiredItemIds: ['eggs', 'bread', 'dill'],
       ingredients: [
@@ -2693,7 +2699,7 @@ export const SLOT_RECIPE_OPTIONS: Record<MealSlot, SlotRecipeOption[]> = {
       dish: 'Тёплая гречневая каша со сметаной и яйцом',
       time: '15 мин',
       portions: '2 порции',
-      image: '/images/dish-cutlets-buckwheat.jpg',
+      image: '/images/dishes/ru-bf-buckwheat-egg.webp',
       note: 'Отличный вариант, если с вечера осталась готовая гречка.',
       requiredItemIds: ['buckwheat', 'eggs', 'sourcream'],
       ingredients: [
@@ -2714,7 +2720,7 @@ export const SLOT_RECIPE_OPTIONS: Record<MealSlot, SlotRecipeOption[]> = {
       dish: 'Сытные тосты с яйцом и свежими овощами',
       time: '10 мин',
       portions: '2 порции',
-      image: '/images/dish-lunchbox-prep.jpg',
+      image: '/images/dishes/ru-bf-veggie-toasts.webp',
       note: 'Удобно съесть дома или завернуть в дорогу.',
       requiredItemIds: ['bread', 'eggs', 'cucumber_tomato'],
       ingredients: [
@@ -2784,7 +2790,7 @@ export const SLOT_RECIPE_OPTIONS: Record<MealSlot, SlotRecipeOption[]> = {
       dish: 'Запечённый картофель с курицей и салатом',
       time: '30 мин',
       portions: '4 порции',
-      image: '/images/dish-fish-potatoes.jpg',
+      image: '/images/dishes/ru-ln-potato-chicken-tray.webp',
       note: 'Минимум активной готовки: один противень в духовке.',
       leftover: 'Половину удобно убрать в контейнер на завтра',
       requiredItemIds: ['chicken', 'potato', 'cucumber_tomato', 'dill'],
@@ -2854,7 +2860,7 @@ export const SLOT_RECIPE_OPTIONS: Record<MealSlot, SlotRecipeOption[]> = {
       dish: 'Сытная паста с жареным луком и сметаной',
       time: '20 мин',
       portions: '4 порции',
-      image: '/images/dish-chicken-pasta.jpg',
+      image: '/images/dishes/ru-dn-pasta-onion.webp',
       note: 'Максимально бюджетный ужин из того, что всегда под рукой.',
       requiredItemIds: ['pasta', 'onion_carrot', 'sourcream', 'dill'],
       ingredients: [

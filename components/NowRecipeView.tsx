@@ -36,7 +36,7 @@ import {
   type WeekDayId,
 } from '@/lib/baton-data';
 import {
-  getMatchingDishesForSlot,
+  getOrderedSlotAlternatives,
   getSafeSlotRecipeOption,
 } from '@/lib/russian-dishes';
 
@@ -79,6 +79,8 @@ interface NowRecipeViewProps {
   hasRestrictions: boolean;
   excludedTags: string[];
   customExclusions: string[];
+  likedDishIds?: string[];
+  dislikedDishIds?: string[];
   lunchbox: boolean;
   cookedIds: string[];
   items: ShoppingItem[];
@@ -106,6 +108,8 @@ export default function NowRecipeView({
   hasRestrictions,
   excludedTags,
   customExclusions,
+  likedDishIds = [],
+  dislikedDishIds = [],
   lunchbox,
   cookedIds,
   items,
@@ -144,8 +148,9 @@ export default function NowRecipeView({
     customExclusions,
     equipment
   );
-  const slotOptions = getMatchingDishesForSlot(
+  const slotOptions = getOrderedSlotAlternatives(
     currentSlot,
+    currentDish.id,
     dietType,
     hasRestrictions,
     excludedTags,
@@ -154,8 +159,11 @@ export default function NowRecipeView({
     store,
     orderedSlots.length,
     customExclusions,
-    equipment
-  ).slice(0, 6);
+    equipment,
+    likedDishIds,
+    dislikedDishIds,
+    6
+  );
 
   const dishKey = `${currentDay.id}:${currentSlot}:${currentDish.id}`;
   const cookKey = `${currentDay.id}:${currentSlot}`;

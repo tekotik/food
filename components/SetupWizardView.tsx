@@ -13,7 +13,6 @@ import {
   Minus,
   Pencil,
   Plus,
-  Users,
   X,
 } from 'lucide-react';
 import StoreBadge from '@/components/StoreBadge';
@@ -28,7 +27,6 @@ import {
   STORE_LIST,
   WEEK_DAY_META,
   findMatchingCookPreset,
-  formatLunchboxes,
   formatMealSlots,
   formatMealsCount,
   formatMouths,
@@ -38,8 +36,10 @@ import {
   getBudgetInsight,
   getCookScheduleLabel,
   getEffectiveEatersFactor,
+  getDietLabel,
   getVitaminReserve,
   getWeekFreshnessSchedule,
+  isCheapStore,
   type DietType,
   type EquipmentId,
   type MealSlot,
@@ -110,7 +110,7 @@ interface SetupWizardViewProps {
     plan: Record<string, Partial<Record<MealSlot, string>>>
   ) => void;
   onOpenCustomBudget: () => void;
-  onFinishSetup: (targetView?: 'list' | 'menu') => void;
+  onFinishSetup: (targetView?: 'list' | 'menu' | 'now' | 'earned') => void;
 }
 
 const ADULT_OPTIONS = [1, 2, 3, 4, 5, 6];
@@ -142,9 +142,9 @@ const MEAL_SLOT_OPTIONS: { value: MealSlot; title: string; subtitle: string }[] 
 
 const STEP_META: { id: 1 | 2 | 3 | 4 | 5; short: string; label: string; heading: string }[] = [
   { id: 1, short: '1', label: '1. Рты', heading: 'Рты и магазин' },
-  { id: 2, short: '2', label: '2. График', heading: 'График и техника' },
+  { id: 2, short: '2', label: '2. График', heading: 'График готовки' },
   { id: 3, short: '3', label: '3. Бюджет', heading: 'Бюджет' },
-  { id: 4, short: '4', label: '4. Диета', heading: 'Питание' },
+  { id: 4, short: '4', label: '4. Диета', heading: 'Питание и техника' },
   { id: 5, short: '5', label: '5. Блюда', heading: 'Выбор блюд' },
 ];
 
@@ -201,14 +201,14 @@ export default function SetupWizardView({
   onFinishSetup,
 }: SetupWizardViewProps) {
   const [customInput, setCustomInput] = useState('');
+  const [equipmentTouched, setEquipmentTouched] = useState(false);
+  const [equipmentWarning, setEquipmentWarning] = useState<string | null>(null);
   const autoAdvanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mealSlotsCountRef = useRef(mealSlots.length);
-  const hasRestrictionsRef = useRef(hasRestrictions);
 
   useEffect(() => {
     mealSlotsCountRef.current = mealSlots.length;
-    hasRestrictionsRef.current = hasRestrictions;
-  }, [mealSlots.length, hasRestrictions]);
+  }, [mealSlots.length]);
 
   const clearAutoAdvance = useCallback(() => {
     if (autoAdvanceTimerRef.current) {
@@ -239,15 +239,13 @@ export default function SetupWizardView({
   );
 
   const scheduleAutoAdvance = useCallback(
-    (targetStep: 2 | 3 | 5) => {
+    (targetStep: 2 | 5) => {
       clearAutoAdvance();
       autoAdvanceTimerRef.current = setTimeout(() => {
         autoAdvanceTimerRef.current = null;
-        if (targetStep === 3 && mealSlotsCountRef.current === 0) return;
-        if (targetStep === 5 && hasRestrictionsRef.current) return;
         onStepChange(targetStep);
         window.scrollTo({ top: 0, behavior: 'smooth' });
-      }, 400);
+      }, 900);
     },
     [clearAutoAdvance, onStepChange]
   );
@@ -313,11 +311,17 @@ export default function SetupWizardView({
 
   const progressWidth = `${step * 20}%`;
   const currentStepMeta = STEP_META[step - 1];
+  const cookDaysShortLabel = WEEK_DAY_META.filter((d) => cookDays.includes(d.id))
+    .map((d) => d.shortDay)
+    .join(', ');
+  const equipmentLabels = EQUIPMENT_OPTIONS.filter((e) => equipment.includes(e.id))
+    .map((e) => e.label)
+    .join(', ');
 
   return (
     <section
       aria-label="Пошаговый подбор меню"
-      className="min-h-[calc(100dvh-56px)] flex flex-col max-w-2xl mx-auto px-4 sm:px-6 pt-2.5 sm:pt-4 pb-28 sm:pb-12"
+      className="min-h-[calc(100dvh-56px)] flex flex-col max-w-2xl mx-auto px-4 sm:px-6 pt-2.5 sm:pt-4 pb-28"
     >
       {/* Ultra-compact step & progress micro-bar without invalid ARIA tablist */}
       <div className="mb-2.5 space-y-1">
@@ -362,6 +366,22 @@ export default function SetupWizardView({
             transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
           />
         </div>
+
+        {/* Prominent choice summary bar across steps 2–5 */}
+        {step >= 2 && (
+          <div className="pt-1.5 flex items-center justify-between gap-2 rounded-2xl bg-[#EAE5DA]/85 border border-[#DDD6C7] px-3.5 py-2 text-[13px] sm:text-[14px]">
+            <div className="min-w-0 font-semibold text-[#181816] truncate tabular-nums">
+              {store} · {formatMouths(displayMouths)} · {formatRub(budget)} · готовка {cookDaysShortLabel}
+            </div>
+            <button
+              type="button"
+              onClick={() => goToStep(step === 2 ? 1 : step === 3 ? 2 : 1)}
+              className="text-[12px] sm:text-[13px] font-bold text-[#B64600] hover:text-[#8A3500] whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Изменить
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Main isolated step surface */}
@@ -532,10 +552,11 @@ export default function SetupWizardView({
                 <div
                   role="radiogroup"
                   aria-label="Выбор магазина"
-                  className="flex flex-wrap gap-2"
+                  className="grid grid-cols-2 sm:grid-cols-3 gap-2"
                 >
                   {STORE_LIST.map((st) => {
                     const active = store === st;
+                    const cheap = isCheapStore(st);
                     return (
                       <button
                         key={st}
@@ -546,14 +567,21 @@ export default function SetupWizardView({
                           onStoreChange(st);
                           scheduleAutoAdvance(2);
                         }}
-                        className={`min-h-[46px] pl-2.5 pr-3.5 rounded-2xl border-2 text-[14px] sm:text-[15px] font-semibold whitespace-nowrap inline-flex items-center gap-2 transition active:scale-[0.98] cursor-pointer ${
+                        className={`min-h-[54px] px-2.5 py-2 rounded-2xl border-2 text-[14px] sm:text-[15px] font-semibold text-left flex items-center justify-between gap-1.5 transition active:scale-[0.98] cursor-pointer ${
                           active
-                            ? 'border-[#D95400] bg-[#FFF0E5] text-[#B64600]'
+                            ? 'border-[#D95400] bg-[#FFF0E5] text-[#B64600] ring-2 ring-[#D95400]/25'
                             : 'border-[#E4DFD4] bg-white text-[#181816] hover:border-[#CFC8B8]'
                         }`}
                       >
-                        <StoreBadge store={st} />
-                        <span>{st}</span>
+                        <span className="inline-flex items-center gap-1.5 min-w-0">
+                          <StoreBadge store={st} size="sm" />
+                          <span className="truncate">{st}</span>
+                        </span>
+                        {cheap && (
+                          <span className="px-1.5 py-0.5 rounded-md bg-[#E6F5EB] text-[#115C2C] text-[10px] font-bold leading-none whitespace-nowrap shrink-0">
+                            Дёшево
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -571,26 +599,6 @@ export default function SetupWizardView({
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
               className="flex-1 flex flex-col gap-5"
             >
-              {/* Compact reminder informer: store & mouths */}
-              <div className="rounded-2xl bg-[#F6F4EF] px-4 py-2.5 flex items-center justify-between gap-2 text-[13px]">
-                <div className="flex items-center gap-2 min-w-0 text-[#181816] font-medium">
-                  <StoreBadge store={store} size="sm" />
-                  <span className="truncate">{store}</span>
-                  <span aria-hidden="true" className="text-[#B8B2A5]">·</span>
-                  <span className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 font-semibold">
-                    <Users className="w-3.5 h-3.5 text-[#B64600]" />
-                    {formatMouths(displayMouths)}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => goToStep(1)}
-                  className="text-[12px] font-semibold text-[#B64600] hover:text-[#8A3500] whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Изменить
-                </button>
-              </div>
-
               {/* Meal slots: Breakfast, Lunch, Dinner */}
               <div className="space-y-3">
                 <div className="flex items-baseline justify-between gap-2">
@@ -718,13 +726,12 @@ export default function SetupWizardView({
                           type="button"
                           aria-pressed={active}
                           onClick={() => {
+                            clearAutoAdvance();
                             if (mealSlots.length === 0) {
-                              clearAutoAdvance();
                               onValidationError('Оставьте хотя бы один приём пищи в день');
                               return;
                             }
                             onApplyCookPreset(preset.cookDays, preset.repeatDays);
-                            scheduleAutoAdvance(3);
                           }}
                           className={`min-h-[48px] px-2.5 py-2 rounded-xl border text-left transition active:scale-[0.98] cursor-pointer ${
                             active
@@ -813,39 +820,6 @@ export default function SetupWizardView({
                       })}
                     </div>
                   </div>
-                </div>
-              </div>
-
-              {/* Kitchen equipment selector (BORROW-01) */}
-              <div className="space-y-2.5">
-                <div className="flex items-baseline justify-between gap-2">
-                  <div className="text-[15px] font-semibold text-[#181816]">
-                    Чем готовите
-                  </div>
-                  <div className="text-[12px] text-[#5F5C55]">
-                    Уберём рецепты для техники, которой нет
-                  </div>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {EQUIPMENT_OPTIONS.map((eq) => {
-                    const active = equipment.includes(eq.id);
-                    return (
-                      <button
-                        key={eq.id}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => onToggleEquipment(eq.id)}
-                        className={`min-h-[38px] px-3 rounded-xl border text-[13px] font-semibold inline-flex items-center gap-1.5 transition active:scale-[0.97] cursor-pointer ${
-                          active
-                            ? 'border-[#D95400] bg-[#FFF0E5] text-[#B64600]'
-                            : 'border-[#E4DFD4] bg-white text-[#5F5C55] hover:border-[#CFC8B8]'
-                        }`}
-                      >
-                        {active && <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={2.8} />}
-                        <span>{eq.label}</span>
-                      </button>
-                    );
-                  })}
                 </div>
               </div>
 
@@ -940,33 +914,6 @@ export default function SetupWizardView({
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
               className="flex-1 flex flex-col gap-5"
             >
-              {/* Compact reminder informer */}
-              <div className="rounded-2xl bg-[#F6F4EF] px-4 py-2.5 flex items-center justify-between gap-2 text-[13px]">
-                <div className="flex items-center gap-1.5 flex-wrap min-w-0 text-[#181816]">
-                  <StoreBadge store={store} size="sm" />
-                  <span className="font-semibold">{store}</span>
-                  <span aria-hidden="true" className="text-[#B8B2A5]">·</span>
-                  <span className="font-semibold">{formatMouths(displayMouths)}</span>
-                  <span aria-hidden="true" className="text-[#B8B2A5]">·</span>
-                  <span className="text-[#5F5C55]">{formatMealSlots(mealSlots)}</span>
-                  {lunchbox && (
-                    <>
-                      <span aria-hidden="true" className="text-[#B8B2A5]">·</span>
-                      <span className="text-[#157A3B] font-medium">
-                        {formatLunchboxes(lunchboxCount)}
-                      </span>
-                    </>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => goToStep(2)}
-                  className="text-[12px] font-semibold text-[#B64600] hover:text-[#8A3500] whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Изменить
-                </button>
-              </div>
-
               {/* Budget selector */}
               <div className="space-y-4">
                 <div className="text-center">
@@ -1276,39 +1223,18 @@ export default function SetupWizardView({
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
               className="flex-1 flex flex-col gap-5"
             >
-              {/* Compact reminder informer */}
-              <div className="rounded-2xl bg-[#F6F4EF] px-4 py-2.5 flex items-center justify-between gap-2 text-[13px]">
-                <div className="flex items-center gap-1.5 flex-wrap min-w-0 text-[#181816]">
-                  <StoreBadge store={store} size="sm" />
-                  <span className="font-semibold">{store}</span>
-                  <span aria-hidden="true" className="text-[#B8B2A5]">·</span>
-                  <span className="font-semibold">{formatMouths(displayMouths)}</span>
-                  <span aria-hidden="true" className="text-[#B8B2A5]">·</span>
-                  <span className="text-[#B64600] font-semibold tabular-nums">
-                    {formatRub(budget)}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => goToStep(3)}
-                  className="text-[12px] font-semibold text-[#B64600] hover:text-[#8A3500] whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Изменить
-                </button>
-              </div>
-
-              {/* Diet type selection */}
-              <div className="space-y-3.5">
+              {/* 1. Тип питания */}
+              <div className="space-y-3">
                 <div>
                   <h1 className="font-display text-[22px] sm:text-[26px] font-bold tracking-tight text-[#181816] leading-tight">
-                    Какой у тебя тип питания?
+                    1. Тип питания
                   </h1>
-                  <p className="text-[13px] text-[#5F5C55] mt-1">
-                    Это поможет подобрать подходящие блюда и список продуктов.
+                  <p className="text-[14px] sm:text-[15px] text-[#5F5C55] mt-0.5">
+                    Подберём подходящие блюда и список продуктов.
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {DIET_OPTIONS.map((opt) => {
                     const active = dietType === opt.value;
                     return (
@@ -1317,44 +1243,42 @@ export default function SetupWizardView({
                         type="button"
                         onClick={() => {
                           onDietTypeChange(opt.value);
-                          if (!hasRestrictions) {
+                          const canAutoAdvance =
+                            !hasRestrictions &&
+                            excludedTags.length === 0 &&
+                            customExclusions.length === 0 &&
+                            !equipmentTouched;
+                          if (canAutoAdvance) {
                             scheduleAutoAdvance(5);
                           } else {
                             clearAutoAdvance();
                           }
                         }}
                         aria-pressed={active}
-                        className={`min-h-[78px] px-4 py-3.5 rounded-2xl border-2 text-left flex items-center gap-3.5 transition active:scale-[0.98] cursor-pointer ${
+                        className={`relative min-h-[92px] sm:min-h-[100px] p-2.5 sm:p-3 rounded-2xl border-2 text-center flex flex-col items-center justify-center gap-1 transition active:scale-[0.97] cursor-pointer ${
                           active
-                            ? 'border-[#D95400] bg-[#FFF0E5]'
+                            ? 'border-[#D95400] bg-[#FFF0E5] ring-2 ring-[#D95400]/20'
                             : 'border-[#E4DFD4] bg-white hover:border-[#CFC8B8]'
                         }`}
                       >
-                        <span
-                          aria-hidden="true"
-                          className={`w-11 h-11 rounded-xl flex items-center justify-center text-[22px] shrink-0 ${
-                            active ? 'bg-white shadow-sm' : 'bg-[#F6F4EF]'
-                          }`}
-                        >
-                          {opt.icon}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div
-                            className={`text-[16px] font-bold leading-snug ${
-                              active ? 'text-[#B64600]' : 'text-[#181816]'
-                            }`}
-                          >
-                            {opt.title}
-                          </div>
-                          <div className="text-[13px] text-[#5F5C55] leading-snug mt-0.5">
-                            {opt.subtitle}
-                          </div>
-                        </div>
                         {active && (
-                          <span className="w-6 h-6 rounded-full bg-[#D95400] text-white flex items-center justify-center shrink-0">
-                            <Check className="w-3.5 h-3.5" strokeWidth={3} />
+                          <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-[#D95400] text-white flex items-center justify-center">
+                            <Check className="w-2.5 h-2.5" strokeWidth={3} />
                           </span>
                         )}
+                        <span aria-hidden="true" className="text-[20px] leading-none">
+                          {opt.icon}
+                        </span>
+                        <div
+                          className={`text-[14px] font-bold leading-tight ${
+                            active ? 'text-[#B64600]' : 'text-[#181816]'
+                          }`}
+                        >
+                          {opt.title}
+                        </div>
+                        <div className="text-[11px] text-[#5F5C55] leading-tight line-clamp-2">
+                          {opt.subtitle}
+                        </div>
                       </button>
                     );
                   })}
@@ -1363,63 +1287,23 @@ export default function SetupWizardView({
 
               <hr className="border-[#E4DFD4]" />
 
-              {/* Custom product exclusion input (BORROW-03) */}
-              <div className="space-y-2.5">
-                <label
-                  htmlFor="custom-exclusion-input"
-                  className="block text-[14px] font-bold text-[#181816]"
-                >
-                  Свой продукт-исключение
-                </label>
-                <form onSubmit={handleSubmitCustomExclusion} className="flex gap-2">
-                  <input
-                    id="custom-exclusion-input"
-                    type="text"
-                    value={customInput}
-                    onChange={(e) => setCustomInput(e.target.value)}
-                    placeholder="Например: молоко, свинина, фасоль"
-                    className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-[#CFC8B8] bg-white text-[14px] text-[#181816] focus:border-[#D95400] focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    disabled={customInput.trim().length < 2}
-                    className="min-h-[44px] px-4 rounded-xl bg-[#181816] hover:bg-[#2A2A27] disabled:opacity-40 text-white text-[13px] font-semibold cursor-pointer transition shrink-0"
-                  >
-                    Добавить
-                  </button>
-                </form>
-                {customExclusions.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 pt-0.5">
-                    {customExclusions.map((term) => (
-                      <span
-                        key={term}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#FDF0EE] border border-[#F0BFB8] text-[12px] font-semibold text-[#8A1C13]"
-                      >
-                        <span>Без: {term}</span>
-                        <button
-                          type="button"
-                          onClick={() => onRemoveCustomExclusion(term)}
-                          aria-label={`Удалить исключение ${term}`}
-                          className="hover:text-[#181816] cursor-pointer"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Allergies & restrictions switch */}
+              {/* 2. Аллергии и что убрать */}
               <div className="space-y-4">
+                <div>
+                  <h2 className="font-display text-[20px] sm:text-[22px] font-bold text-[#181816] leading-tight">
+                    2. Аллергии и что убрать
+                  </h2>
+                  <p className="text-[14px] text-[#5F5C55] mt-0.5">
+                    Если включите или добавите исключение — переход дальше по кнопке «Далее».
+                  </p>
+                </div>
+
                 <button
                   type="button"
                   role="switch"
                   aria-checked={hasRestrictions}
                   onClick={() => {
-                    if (!hasRestrictions) {
-                      clearAutoAdvance();
-                    }
+                    clearAutoAdvance();
                     onHasRestrictionsToggle();
                   }}
                   className={`w-full min-h-[68px] px-4 py-3.5 rounded-2xl border-2 flex items-center justify-between gap-3 text-left transition active:scale-[0.99] cursor-pointer ${
@@ -1462,19 +1346,14 @@ export default function SetupWizardView({
                     >
                       <div className="pt-1 space-y-5">
                         <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <h2 className="font-display text-[19px] sm:text-[21px] font-bold text-[#181816] leading-tight">
-                              Аллергии и ограничения
-                            </h2>
-                            <p className="text-[13px] text-[#5F5C55] mt-0.5">
-                              Отметь всё, что не должно попасть в меню.
-                            </p>
-                          </div>
+                          <p className="text-[13px] text-[#5F5C55]">
+                            Отметьте всё, что не должно попасть в меню.
+                          </p>
                           {excludedTags.length > 0 && (
                             <button
                               type="button"
                               onClick={onClearExcludedTags}
-                              className="text-[12px] font-semibold text-[#B64600] hover:text-[#8A3500] whitespace-nowrap shrink-0 mt-1 cursor-pointer"
+                              className="text-[13px] font-semibold text-[#B64600] hover:text-[#8A3500] whitespace-nowrap shrink-0 cursor-pointer"
                             >
                               Сбросить ({excludedTags.length})
                             </button>
@@ -1492,7 +1371,10 @@ export default function SetupWizardView({
                                 <button
                                   key={item.id}
                                   type="button"
-                                  onClick={() => onToggleExcludedTag(item.id)}
+                                  onClick={() => {
+                                    clearAutoAdvance();
+                                    onToggleExcludedTag(item.id);
+                                  }}
                                   aria-pressed={active}
                                   className={`min-h-[48px] px-3 py-2 rounded-2xl border-2 text-left flex items-center gap-2 transition active:scale-[0.97] cursor-pointer ${
                                     active
@@ -1532,7 +1414,10 @@ export default function SetupWizardView({
                                 <button
                                   key={item.id}
                                   type="button"
-                                  onClick={() => onToggleExcludedTag(item.id)}
+                                  onClick={() => {
+                                    clearAutoAdvance();
+                                    onToggleExcludedTag(item.id);
+                                  }}
                                   aria-pressed={active}
                                   className={`min-h-[48px] px-3 py-2 rounded-2xl border-2 text-left flex items-center gap-2 transition active:scale-[0.97] cursor-pointer ${
                                     active
@@ -1564,6 +1449,114 @@ export default function SetupWizardView({
                     </motion.div>
                   )}
                 </AnimatePresence>
+
+                {/* Custom product exclusion input */}
+                <div className="space-y-2.5 pt-1">
+                  <label
+                    htmlFor="custom-exclusion-input"
+                    className="block text-[14px] font-bold text-[#181816]"
+                  >
+                    Свой продукт-исключение
+                  </label>
+                  <form
+                    onSubmit={(e) => {
+                      clearAutoAdvance();
+                      handleSubmitCustomExclusion(e);
+                    }}
+                    className="flex gap-2"
+                  >
+                    <input
+                      id="custom-exclusion-input"
+                      type="text"
+                      value={customInput}
+                      onChange={(e) => setCustomInput(e.target.value)}
+                      placeholder="Например: молоко, свинина, фасоль"
+                      className="flex-1 min-h-[48px] px-3.5 rounded-xl border border-[#CFC8B8] bg-white text-[15px] text-[#181816] focus:border-[#D95400] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={customInput.trim().length < 2}
+                      className="min-h-[48px] px-4 rounded-xl bg-[#181816] hover:bg-[#2A2A27] disabled:opacity-40 text-white text-[14px] font-semibold cursor-pointer transition shrink-0"
+                    >
+                      Добавить
+                    </button>
+                  </form>
+                  {customExclusions.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {customExclusions.map((term) => (
+                        <span
+                          key={term}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#FDF0EE] border border-[#F0BFB8] text-[13px] font-semibold text-[#8A1C13]"
+                        >
+                          <span>Без: {term}</span>
+                          <button
+                            type="button"
+                            onClick={() => onRemoveCustomExclusion(term)}
+                            aria-label={`Удалить исключение ${term}`}
+                            className="hover:text-[#181816] cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <hr className="border-[#E4DFD4]" />
+
+              {/* 3. Чем готовите (below allergies per FIX-D / FIX-E) */}
+              <div className="space-y-2.5">
+                <div>
+                  <h2 className="font-display text-[20px] sm:text-[22px] font-bold text-[#181816] leading-tight">
+                    3. Чем готовите
+                  </h2>
+                  <p className="text-[14px] text-[#5F5C55] mt-0.5 leading-snug">
+                    По умолчанию — только плита. Включите духовку, мультиварку и другие, которыми реально пользуетесь.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {EQUIPMENT_OPTIONS.map((eq) => {
+                    const active = equipment.includes(eq.id);
+                    return (
+                      <button
+                        key={eq.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          clearAutoAdvance();
+                          setEquipmentTouched(true);
+                          if (active && equipment.length === 1) {
+                            setEquipmentWarning('Оставьте хотя бы один способ готовки');
+                            return;
+                          }
+                          setEquipmentWarning(null);
+                          onToggleEquipment(eq.id);
+                        }}
+                        className={`min-h-[46px] px-3.5 rounded-xl border-2 text-[14px] font-semibold inline-flex items-center gap-1.5 transition active:scale-[0.97] cursor-pointer ${
+                          active
+                            ? 'border-[#D95400] bg-[#FFF0E5] text-[#B64600]'
+                            : 'border-[#E4DFD4] bg-white text-[#3F3D38] hover:border-[#CFC8B8]'
+                        }`}
+                      >
+                        {active && <Check className="w-4 h-4 shrink-0" strokeWidth={2.8} />}
+                        <span>{eq.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {equipmentWarning && (
+                  <div
+                    role="alert"
+                    className="rounded-xl bg-[#FDF0EE] border border-[#F0BFB8] px-3.5 py-2.5 flex items-center gap-2 text-[14px] font-semibold text-[#B42318]"
+                  >
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{equipmentWarning}</span>
+                  </div>
+                )}
               </div>
             </motion.div>
           )}
@@ -1575,8 +1568,65 @@ export default function SetupWizardView({
               animate={{ opacity: 1, x: 0 }}
               exit={{ opacity: 0, x: -10 }}
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className="flex-1 flex flex-col"
+              className="flex-1 flex flex-col gap-4"
             >
+              {/* «Проверьте» review card before finalizing */}
+              <div className="rounded-2xl bg-[#FAF8F4] border border-[#E4DFD4] p-3.5 space-y-2">
+                <div className="text-[14px] font-bold text-[#181816]">
+                  Проверьте выбор
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[13px]">
+                  <div className="flex items-center justify-between gap-2 bg-white rounded-xl px-3 py-2 border border-[#EAE5DA]">
+                    <span className="truncate text-[#181816]">
+                      <strong>{store}</strong> · {formatMouths(displayMouths)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => goToStep(1)}
+                      className="text-[12px] font-bold text-[#B64600] hover:text-[#8A3500] shrink-0 cursor-pointer"
+                    >
+                      Изменить
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 bg-white rounded-xl px-3 py-2 border border-[#EAE5DA]">
+                    <span className="truncate text-[#181816]">
+                      <strong>{formatMealSlots(mealSlots)}</strong> · {cookDaysShortLabel}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => goToStep(2)}
+                      className="text-[12px] font-bold text-[#B64600] hover:text-[#8A3500] shrink-0 cursor-pointer"
+                    >
+                      Изменить
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 bg-white rounded-xl px-3 py-2 border border-[#EAE5DA]">
+                    <span className="truncate text-[#181816] tabular-nums">
+                      Бюджет: <strong>{formatRub(budget)}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => goToStep(3)}
+                      className="text-[12px] font-bold text-[#B64600] hover:text-[#8A3500] shrink-0 cursor-pointer"
+                    >
+                      Изменить
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 bg-white rounded-xl px-3 py-2 border border-[#EAE5DA]">
+                    <span className="truncate text-[#181816]">
+                      <strong>{getDietLabel(dietType)}</strong> · {equipmentLabels}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => goToStep(4)}
+                      className="text-[12px] font-bold text-[#B64600] hover:text-[#8A3500] shrink-0 cursor-pointer"
+                    >
+                      Изменить
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               <MealSwipeStep
                 key={`${dietType}:${hasRestrictions}:${excludedTags.join(',')}:${customExclusions.join(',')}:${equipment.join(',')}:${mealSlots.join(',')}`}
                 adults={adults}
@@ -1602,14 +1652,16 @@ export default function SetupWizardView({
                 onSwipePrefsChange={onSwipePrefsChange}
                 onOpenMenu={() => onFinishSetup('menu')}
                 onOpenList={() => onFinishSetup('list')}
+                onOpenNow={() => onFinishSetup('now')}
+                onOpenEarned={() => onFinishSetup('earned')}
               />
             </motion.div>
           )}
         </AnimatePresence>
       </div>
 
-      {/* App-like thumb-zone action bar */}
-      <div className="fixed bottom-0 left-0 right-0 z-30 bg-[#F6F4EF]/95 backdrop-blur-md border-t border-[#E4DFD4] px-4 py-3 safe-bottom sm:static sm:bg-transparent sm:border-0 sm:p-0 sm:mt-5">
+      {/* Always-visible sticky thumb-zone action bar on ALL viewports (FIX-D / FIX-G) */}
+      <div className="fixed bottom-0 left-0 right-0 z-30 bg-[#F6F4EF]/95 backdrop-blur-md border-t border-[#E4DFD4] px-4 py-3 safe-bottom">
         <div className="max-w-2xl mx-auto flex items-center gap-2.5">
           {step === 1 ? (
             <button

@@ -2,10 +2,15 @@
 
 import { useMemo, useState } from 'react';
 import {
+  CalendarDays,
   Check,
+  ChefHat,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Home,
   MessageSquare,
+  PiggyBank,
   Repeat2,
   RotateCcw,
   Share2,
@@ -30,6 +35,7 @@ import {
   getEffectiveEatersFactor,
   getEligibleEconomyDescriptions,
   getItemPriceForStore,
+  isCheapStore,
   resolveEffectiveExclusions,
   type AppView,
   type DietType,
@@ -108,6 +114,7 @@ export default function ShoppingListView({
   onNavigate,
 }: ShoppingListViewProps) {
   const [filter, setFilter] = useState<ListFilter>('all');
+  const [storeSwitcherOpen, setStoreSwitcherOpen] = useState(false);
   const effectiveEaters = getEffectiveEatersFactor(adults, childrenCount, portionSize);
   const { tagIds } = resolveEffectiveExclusions(
     hasRestrictions ? excludedTags : [],
@@ -221,42 +228,194 @@ export default function ShoppingListView({
       : '';
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-24 md:pb-16">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-24 md:pb-16 space-y-5">
+      {/* TOP SUMMARY CARD (always visible immediately without scrolling past items) */}
+      <div className="bg-[#181816] text-white rounded-3xl p-5 sm:p-6 lg:grid lg:grid-cols-12 lg:gap-6 lg:items-center">
+        <div className="lg:col-span-7">
+          <div className="text-[12px] font-medium text-white/70">
+            Ориентир корзины (запас ±10%)
+          </div>
+          <div className="font-display text-[28px] sm:text-[34px] font-bold leading-tight tracking-tight tabular-nums mt-0.5">
+            {formatRub(adjLow)} – {formatRub(adjHigh)}
+          </div>
+          <div className="text-[14px] text-white/80 mt-1 tabular-nums">
+            {`Расчёт по списку: ~${formatRub(basketTotal)} · `}
+            <span className={budgetDiff >= 0 ? 'text-[#8CE0A7] font-semibold' : 'text-[#FCA5A5] font-semibold'}>
+              {budgetDiff >= 0
+                ? `в бюджете (${formatRub(budget)})`
+                : `выше бюджета (${formatRub(budget)}) на ~${formatRub(-budgetDiff)}`}
+            </span>
+          </div>
+          <div className="text-[12px] text-white/65 mt-1">
+            {store} · {STORE_NOTES[store]}
+          </div>
+
+          <div className="mt-4 pt-3.5 border-t border-white/15 space-y-2">
+            <div className="flex items-center justify-between text-[13px]">
+              <span className="text-white/85 tabular-nums">
+                Куплено {checkedCount} из {activeItems.length}
+              </span>
+              <span className="text-[#8CE0A7] font-semibold tabular-nums">
+                {savedByHome > 0 ? `−${formatRub(savedByHome)} дома` : `~${formatRub(basketTotal)}`}
+              </span>
+            </div>
+            <div className="w-full h-2.5 bg-white/15 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-[#E86614] rounded-full transition-all duration-300"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+            <p className="text-[12px] text-white/65 leading-snug pt-0.5">
+              Экономия — это разница от стартового списка, когда отмечаете «Есть дома», меняете магазин или берёте замену дешевле.
+            </p>
+          </div>
+        </div>
+
+        <div className="lg:col-span-5 mt-4 lg:mt-0 space-y-3">
+          {earnedSavings > 0 && (
+            <div className="rounded-2xl bg-[#133D22] border border-[#2C7A47] px-4 py-3 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[#8CE0A7]">
+                  <TrendingUp className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {checkedCount === activeItems.length && activeItems.length > 0
+                      ? 'Покупка завершена · экономия'
+                      : 'Реальная экономия'}
+                  </span>
+                </div>
+                <div className="text-[12px] text-[#C6EAD2] mt-0.5 leading-snug">
+                  {savedByHome > 0 && swapSavings > 0
+                    ? `Уже дома: ${formatRub(savedByHome)} · замены: ${formatRub(swapSavings)}`
+                    : swapSavings > 0
+                      ? 'Разница по заменам в корзине'
+                      : 'Вычли продукты, которые уже дома'}
+                </div>
+              </div>
+              <div className="font-display text-[26px] font-extrabold leading-none text-[#4ADE80] tabular-nums shrink-0">
+                {formatPlusRub(earnedSavings)}
+              </div>
+            </div>
+          )}
+
+          {/* Primary list sharing actions */}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={onCopyList}
+              className="min-h-[48px] px-3 rounded-2xl bg-white/15 hover:bg-white/25 text-white text-[14px] font-semibold flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer"
+            >
+              <Copy className="w-4 h-4 shrink-0" />
+              <span>Скопировать</span>
+            </button>
+            <button
+              type="button"
+              onClick={onShareList}
+              className="min-h-[48px] px-3 rounded-2xl bg-white/15 hover:bg-white/25 text-white text-[14px] font-semibold flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer"
+            >
+              <Share2 className="w-4 h-4 shrink-0" />
+              <span>Отправить</span>
+            </button>
+          </div>
+
+          {/* Clear next-step navigation row */}
+          <div className="grid grid-cols-3 gap-1.5 pt-1">
+            <button
+              type="button"
+              onClick={() => onNavigate('menu')}
+              className="min-h-[42px] px-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-[12px] font-semibold flex items-center justify-center gap-1 transition cursor-pointer"
+            >
+              <CalendarDays className="w-3.5 h-3.5 shrink-0" />
+              <span>Меню</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('now')}
+              className="min-h-[42px] px-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-[12px] font-semibold flex items-center justify-center gap-1 transition cursor-pointer"
+            >
+              <ChefHat className="w-3.5 h-3.5 shrink-0" />
+              <span>Рецепт</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('earned')}
+              className="min-h-[42px] px-2 rounded-xl bg-[#133D22] hover:bg-[#1A512E] border border-[#2C7A47] text-[#8CE0A7] text-[12px] font-semibold flex items-center justify-center gap-1 transition cursor-pointer"
+            >
+              <PiggyBank className="w-3.5 h-3.5 shrink-0" />
+              <span>Копилка</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* LEFT COLUMN (sticky on desktop, below checklist on mobile): Store switch & pantry */}
         <aside className="order-2 lg:order-1 lg:col-span-4 lg:sticky lg:top-20 space-y-4">
 
-          {/* Store quick switcher */}
+          {/* Collapsible store quick switcher */}
           <div className="bg-white rounded-3xl p-4 sm:p-5 border border-[#E4DFD4] space-y-3">
-            <div className="text-[13px] font-semibold text-[#181816]">
-              Пересчитать под магазин
-            </div>
-            <div
-              role="radiogroup"
-              aria-label="Выбор магазина"
-              className="flex flex-wrap gap-1.5"
+            <button
+              type="button"
+              aria-expanded={storeSwitcherOpen}
+              onClick={() => setStoreSwitcherOpen((v) => !v)}
+              className="w-full min-h-[44px] flex items-center justify-between gap-2 text-left cursor-pointer"
             >
-              {STORE_LIST.map((st) => {
-                const active = st === store;
-                return (
-                  <button
-                    key={st}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => onStoreChange(st)}
-                    className={`min-h-[40px] pl-2 pr-3 rounded-xl text-[13px] font-semibold border inline-flex items-center gap-1.5 transition cursor-pointer ${
-                      active
-                        ? 'border-[#D95400] bg-[#FFF0E5] text-[#B64600]'
-                        : 'border-[#E4DFD4] bg-[#F6F4EF] text-[#5F5C55] hover:text-[#181816]'
-                    }`}
-                  >
-                    <StoreBadge store={st} size="sm" />
-                    <span>{st}</span>
-                  </button>
-                );
-              })}
-            </div>
+              <span className="inline-flex items-center gap-2 min-w-0">
+                <StoreBadge store={store} size="sm" />
+                <span className="min-w-0">
+                  <span className="block text-[14px] font-bold text-[#181816] truncate">
+                    Магазин: {store}
+                  </span>
+                  <span className="block text-[12px] text-[#5F5C55] truncate">
+                    Сравнить цены в другом магазине
+                  </span>
+                </span>
+              </span>
+              {storeSwitcherOpen ? (
+                <ChevronUp className="w-5 h-5 text-[#5F5C55] shrink-0" />
+              ) : (
+                <ChevronDown className="w-5 h-5 text-[#5F5C55] shrink-0" />
+              )}
+            </button>
+
+            {storeSwitcherOpen && (
+              <div
+                role="radiogroup"
+                aria-label="Выбор магазина"
+                className="grid grid-cols-2 gap-1.5 pt-2 border-t border-[#EFECE5]"
+              >
+                {STORE_LIST.map((st) => {
+                  const active = st === store;
+                  const cheap = isCheapStore(st);
+                  return (
+                    <button
+                      key={st}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => {
+                        onStoreChange(st);
+                        setStoreSwitcherOpen(false);
+                      }}
+                      className={`min-h-[44px] px-2 py-1.5 rounded-xl text-[13px] font-semibold border flex items-center justify-between gap-1 transition cursor-pointer ${
+                        active
+                          ? 'border-[#D95400] bg-[#FFF0E5] text-[#B64600]'
+                          : 'border-[#E4DFD4] bg-[#F6F4EF] text-[#3F3D38] hover:border-[#CFC8B8]'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5 min-w-0">
+                        <StoreBadge store={st} size="sm" />
+                        <span className="truncate">{st}</span>
+                      </span>
+                      {cheap && (
+                        <span className="px-1 py-0.5 rounded bg-[#E6F5EB] text-[#115C2C] text-[9px] font-bold leading-none shrink-0">
+                          Дёшево
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Base pantry */}
@@ -384,8 +543,8 @@ export default function ShoppingListView({
             </div>
           </div>
 
-          {/* Optional auto-adjust switch — shown when active OR when real savings > 0 */}
-          {(autoAdjustEconomy || advertisedSavings > 0) && (
+          {/* Optional auto-adjust switch — hidden when no actual swaps exist */}
+          {(autoAdjustEconomy || (advertisedSavings > 0 && eligibleDescs.length > 0)) && (
             <button
               type="button"
               role="switch"
@@ -628,94 +787,6 @@ export default function ShoppingListView({
             </div>
           )}
         </section>
-      </div>
-
-      {/* BOTTOM SUMMARY BLOCK (always at the bottom on both mobile and desktop) */}
-      <div className="mt-6 bg-[#181816] text-white rounded-3xl p-5 sm:p-6 lg:grid lg:grid-cols-12 lg:gap-6 lg:items-center">
-        <div className="lg:col-span-7">
-          <div className="text-[12px] font-medium text-white/70">
-            Ориентир корзины (запас ±10%)
-          </div>
-          <div className="font-display text-[28px] sm:text-[32px] font-bold leading-tight tracking-tight tabular-nums mt-0.5">
-            {formatRub(adjLow)} – {formatRub(adjHigh)}
-          </div>
-          <div className="text-[13px] text-white/75 mt-1 tabular-nums">
-            {`Расчёт по списку: ~${formatRub(basketTotal)} · `}
-            <span className={budgetDiff >= 0 ? 'text-[#8CE0A7] font-semibold' : 'text-[#FCA5A5] font-semibold'}>
-              {budgetDiff >= 0
-                ? `в бюджете (${formatRub(budget)})`
-                : `не укладывается в бюджет (${formatRub(budget)}) · выше на ~${formatRub(-budgetDiff)}`}
-            </span>
-          </div>
-          <div className="text-[12px] text-white/60 mt-1">
-            {store} · {STORE_NOTES[store]}
-          </div>
-
-          <div className="mt-4 pt-4 border-t border-white/15 space-y-2">
-            <div className="flex items-center justify-between text-[13px]">
-              <span className="text-white/85 tabular-nums">
-                Куплено {checkedCount} из {activeItems.length}
-              </span>
-              <span className="text-[#8CE0A7] font-semibold tabular-nums">
-                {savedByHome > 0 ? `−${formatRub(savedByHome)} дома` : `~${formatRub(basketTotal)}`}
-              </span>
-            </div>
-            <div className="w-full h-2.5 bg-white/15 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-[#E86614] rounded-full transition-all duration-300"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="lg:col-span-5 mt-4 lg:mt-0 space-y-4">
-          {/* Real green savings banner — shown ONLY when there are real verifiable savings */}
-          {checkedCount > 0 && earnedSavings > 0 && (
-            <div className="rounded-2xl bg-[#133D22] border border-[#2C7A47] px-4 py-3 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[#8CE0A7]">
-                  <TrendingUp className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {checkedCount === activeItems.length
-                      ? 'Покупка завершена · экономия'
-                      : 'Реальная экономия'}
-                  </span>
-                </div>
-                <div className="text-[12px] text-[#C6EAD2] mt-0.5 leading-snug">
-                  {savedByHome > 0 && swapSavings > 0
-                    ? `Уже дома: ${formatRub(savedByHome)} · замены: ${formatRub(swapSavings)}`
-                    : swapSavings > 0
-                      ? 'Разница по заменам в корзине'
-                      : `Вычли продукты, которые уже дома`}
-                </div>
-              </div>
-              <div className="font-display text-[26px] font-extrabold leading-none text-[#4ADE80] tabular-nums shrink-0">
-                {formatPlusRub(earnedSavings)}
-              </div>
-            </div>
-          )}
-
-          {/* Action buttons — large touch targets */}
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={onCopyList}
-              className="min-h-[46px] px-3 rounded-2xl bg-white/15 hover:bg-white/25 text-white text-[14px] font-semibold flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer"
-            >
-              <Copy className="w-4 h-4 shrink-0" />
-              <span>Скопировать</span>
-            </button>
-            <button
-              type="button"
-              onClick={onShareList}
-              className="min-h-[46px] px-3 rounded-2xl bg-white/15 hover:bg-white/25 text-white text-[14px] font-semibold flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer"
-            >
-              <Share2 className="w-4 h-4 shrink-0" />
-              <span>Отправить</span>
-            </button>
-          </div>
-        </div>
       </div>
     </div>
   );

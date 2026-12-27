@@ -39,7 +39,7 @@ import {
 } from '@/lib/baton-data';
 import {
   estimatePlanNutrition,
-  getMatchingDishesForSlot,
+  getOrderedSlotAlternatives,
   getSafeSlotRecipeOption,
 } from '@/lib/russian-dishes';
 
@@ -87,6 +87,8 @@ interface MenuViewProps {
   hasRestrictions: boolean;
   excludedTags: string[];
   customExclusions: string[];
+  likedDishIds?: string[];
+  dislikedDishIds?: string[];
   cookedIds: string[];
   onSelectDay: (dayId: string) => void;
   onSelectSlotDish: (dayId: string, slot: MealSlot, dishId: string) => void;
@@ -115,6 +117,8 @@ export default function MenuView({
   hasRestrictions,
   excludedTags,
   customExclusions,
+  likedDishIds = [],
+  dislikedDishIds = [],
   cookedIds,
   onSelectDay,
   onSelectSlotDish,
@@ -392,8 +396,9 @@ export default function MenuView({
                   equipment
                 )
               : null;
-          const options = getMatchingDishesForSlot(
+          const options = getOrderedSlotAlternatives(
             slot,
+            chosen.id,
             dietType,
             hasRestrictions,
             excludedTags,
@@ -402,8 +407,11 @@ export default function MenuView({
             store,
             orderedSlots.length,
             customExclusions,
-            equipment
-          ).slice(0, 6);
+            equipment,
+            likedDishIds,
+            dislikedDishIds,
+            6
+          );
           const isOpen = expandedSlot === slot;
           const cookKey = `${activeDay.id}:${slot}`;
           const isCooked = cookedIds.includes(cookKey);
@@ -553,11 +561,12 @@ export default function MenuView({
                                   : 'border-[#E4DFD4] bg-white hover:border-[#CFC8B8]'
                               }`}
                             >
-                              <div className="relative w-full aspect-[16/10] rounded-xl overflow-hidden bg-[#EAE5DA]">
+                              <div className="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-[#EAE5DA]">
                                 <Image
                                   src={opt.image}
                                   alt={opt.dish}
                                   fill
+                                  loading="lazy"
                                   sizes="(max-width: 768px) 100vw, 33vw"
                                   referrerPolicy="no-referrer"
                                   className="object-cover"
