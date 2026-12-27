@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import {
   MEAL_SLOT_LABELS,
-  SLOT_RECIPE_OPTIONS,
   formatMouths,
   formatPlusRub,
   getActualSwapSavings,
@@ -21,14 +20,18 @@ import {
   getItemPriceForStore,
   getOrderedMealSlots,
   getPeopleCount,
-  getSlotRecipeOption,
   scaleAmountHint,
+  type DietType,
   type MealSlot,
   type MenuDay,
   type PeopleOption,
   type ShoppingItem,
   type StoreName,
 } from '@/lib/baton-data';
+import {
+  getAnySlotRecipeOption,
+  getMatchingDishesForSlot,
+} from '@/lib/russian-dishes';
 
 interface NowRecipeViewProps {
   menuDays: MenuDay[];
@@ -38,6 +41,10 @@ interface NowRecipeViewProps {
   daySlotDishes: Record<string, Partial<Record<MealSlot, string>>>;
   people: PeopleOption;
   store: StoreName;
+  budget: number;
+  dietType: DietType;
+  hasRestrictions: boolean;
+  excludedTags: string[];
   lunchbox: boolean;
   cookedIds: string[];
   items: ShoppingItem[];
@@ -55,6 +62,10 @@ export default function NowRecipeView({
   daySlotDishes,
   people,
   store,
+  budget,
+  dietType,
+  hasRestrictions,
+  excludedTags,
   lunchbox,
   cookedIds,
   items,
@@ -71,12 +82,21 @@ export default function NowRecipeView({
     menuDays.find((d) => d.id === activeDayId) || menuDays[0];
 
   const dayMap = daySlotDishes[currentDay.id] || {};
-  const currentDish = getSlotRecipeOption(
+  const currentDish = getAnySlotRecipeOption(
     currentSlot,
     dayMap[currentSlot],
     currentDay.id
   );
-  const slotOptions = SLOT_RECIPE_OPTIONS[currentSlot];
+  const slotOptions = getMatchingDishesForSlot(
+    currentSlot,
+    dietType,
+    hasRestrictions,
+    excludedTags,
+    budget,
+    people,
+    store,
+    orderedSlots.length
+  ).slice(0, 6);
 
   const dishKey = `${currentDay.id}:${currentSlot}:${currentDish.id}`;
   const cookKey = `${currentDay.id}:${currentSlot}`;
@@ -113,7 +133,7 @@ export default function NowRecipeView({
   const swapSavings = getActualSwapSavings(items, store);
   const hasRealProgress =
     checkedItemsCount > 0 || savedByHome > 0 || cookedIds.length > 0;
-  const totalSavings = 680 + savedByHome + swapSavings + cookedIds.length * 140;
+  const totalSavings = savedByHome + swapSavings;
   const isCooked = cookedIds.includes(cookKey);
   const peopleLabel = getPeopleCount(people);
 
@@ -374,19 +394,23 @@ export default function NowRecipeView({
             </div>
           </article>
 
-          {/* Show savings summary once purchases/cooking actually started */}
-          {hasRealProgress && (
+          {/* Show savings summary only when real verifiable savings > 0 */}
+          {hasRealProgress && totalSavings > 0 && (
             <div className="bg-[#E6F5EB] rounded-3xl p-5 border border-[#9ED6B1] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <div className="inline-flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-wide text-[#115C2C]">
                   <TrendingUp className="w-4 h-4 text-[#157A3B] shrink-0" />
-                  <span>Сэкономил — значит заработал</span>
+                  <span>Реальная экономия по корзине</span>
                 </div>
                 <div className="font-display text-[32px] font-extrabold text-[#157A3B] leading-tight tabular-nums mt-0.5">
                   {formatPlusRub(totalSavings)}
                 </div>
                 <div className="text-[13px] text-[#285E3B] mt-0.5">
-                  за счёт «есть дома», экономных замен, заготовок впрок и без доставки
+                  {savedByHome > 0 && swapSavings > 0
+                    ? `уже дома: ${savedByHome} ₽ и замены в корзине: ${swapSavings} ₽`
+                    : swapSavings > 0
+                      ? 'разница на выгодных заменах в корзине'
+                      : 'за счёт продуктов, которые уже есть дома'}
                 </div>
               </div>
             </div>

@@ -22,7 +22,7 @@ import {
   formatPreferencesSummary,
   formatRub,
   getActualSwapSavings,
-  getBudgetScenario,
+  getEconomySwapSavings,
   getItemPriceForStore,
   type AppView,
   type DietType,
@@ -119,21 +119,19 @@ export default function ShoppingListView({
     () => getActualSwapSavings(items, store),
     [items, store]
   );
-  const scenario = getBudgetScenario(
-    budget,
-    people,
-    store,
-    mealsCount,
-    prepDays,
-    false,
-    includeVitamins,
-    savedByHome
+  const economyPotential = useMemo(
+    () => getEconomySwapSavings(store, items),
+    [store, items]
   );
-  const earnedSavings = scenario.baseSavings + swapSavings;
+  const earnedSavings = savedByHome + swapSavings;
 
   const adjLow = Math.round(basketTotal * 0.9);
   const adjHigh = Math.round(basketTotal * 1.1);
   const budgetDiff = budget - basketTotal;
+  void people;
+  void mealsCount;
+  void prepDays;
+  void includeVitamins;
 
   const visibleDepartments = useMemo(() => {
     const source = filter === 'todo' ? activeItems.filter((i) => !i.checked) : activeItems;
@@ -305,9 +303,11 @@ export default function ShoppingListView({
               <div className="min-w-0">
                 <div className="text-[13px] font-bold text-[#181816] flex items-center gap-1.5 flex-wrap">
                   <span>Автоподстройка под бюджет</span>
-                  <span className="text-[#157A3B] font-extrabold tabular-nums">
-                    {formatPlusRub(scenario.economyBonus)}
-                  </span>
+                  {economyPotential > 0 && (
+                    <span className="text-[#157A3B] font-extrabold tabular-nums">
+                      {formatPlusRub(economyPotential)}
+                    </span>
+                  )}
                 </div>
                 <div className="text-[12px] text-[#5F5C55] leading-snug mt-0.5">
                   {autoAdjustEconomy
@@ -547,26 +547,24 @@ export default function ShoppingListView({
         </div>
 
         <div className="lg:col-span-5 mt-4 lg:mt-0 space-y-4">
-          {/* Real green savings banner — shown ONLY after user checks off purchases */}
-          {checkedCount > 0 && (
+          {/* Real green savings banner — shown ONLY when there are real verifiable savings */}
+          {checkedCount > 0 && earnedSavings > 0 && (
             <div className="rounded-2xl bg-[#133D22] border border-[#2C7A47] px-4 py-3 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-[#8CE0A7]">
                   <TrendingUp className="w-3.5 h-3.5 shrink-0" />
                   <span>
                     {checkedCount === activeItems.length
-                      ? 'Покупка завершена · в плюсе'
-                      : 'Сэкономил — заработал'}
+                      ? 'Покупка завершена · экономия'
+                      : 'Реальная экономия'}
                   </span>
                 </div>
                 <div className="text-[12px] text-[#C6EAD2] mt-0.5 leading-snug">
                   {savedByHome > 0 && swapSavings > 0
-                    ? `Реально дома + замены: ${formatPlusRub(savedByHome + swapSavings)}`
+                    ? `Уже дома: ${formatRub(savedByHome)} · замены: ${formatRub(swapSavings)}`
                     : swapSavings > 0
-                      ? 'По факту с учётом замен в корзине'
-                      : savedByHome > 0
-                        ? `Вычли продукты дома: −${formatRub(savedByHome)}`
-                        : 'С учётом готовки впрок и цен сети'}
+                      ? 'Разница по заменам в корзине'
+                      : `Вычли продукты, которые уже дома`}
                 </div>
               </div>
               <div className="font-display text-[26px] font-extrabold leading-none text-[#4ADE80] tabular-nums shrink-0">

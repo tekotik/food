@@ -48,6 +48,11 @@ import {
   type PrepDaysOption,
   type StoreName,
 } from '@/lib/baton-data';
+import {
+  buildAutoWeeklyPlan,
+  buildShoppingListForWeeklyPlan,
+  getMatchingDishesForSlot,
+} from '@/lib/russian-dishes';
 
 const STORAGE_KEY = 'baton_static_v1';
 
@@ -134,6 +139,12 @@ export default function BatonApp() {
                 parsed.daySlotDishes && typeof parsed.daySlotDishes === 'object'
                   ? parsed.daySlotDishes
                   : prev.daySlotDishes,
+              likedDishIds: Array.isArray(parsed.likedDishIds)
+                ? parsed.likedDishIds.filter((x): x is string => typeof x === 'string')
+                : prev.likedDishIds,
+              dislikedDishIds: Array.isArray(parsed.dislikedDishIds)
+                ? parsed.dislikedDishIds.filter((x): x is string => typeof x === 'string')
+                : prev.dislikedDishIds,
               pantryHome: Array.isArray(parsed.pantryHome)
                 ? parsed.pantryHome
                 : prev.pantryHome,
@@ -349,45 +360,118 @@ export default function BatonApp() {
     });
   };
 
-  const handleFinishSetup = () => {
+  const handleSwipePrefsChange = useCallback(
+    (
+      likedDishIds: string[],
+      dislikedDishIds: string[],
+      plan: Record<string, Partial<Record<MealSlot, string>>>
+    ) => {
+      setState((prev) => {
+        const rebuilt = buildShoppingListForWeeklyPlan(
+          plan,
+          prev.mealSlots,
+          prev.dietType,
+          prev.hasRestrictions,
+          prev.excludedTags,
+          prev.includeVitamins,
+          prev.items
+        );
+        return {
+          ...prev,
+          likedDishIds,
+          dislikedDishIds,
+          daySlotDishes: plan,
+          items: prev.autoAdjustEconomy ? applyEconomyMode(rebuilt) : rebuilt,
+        };
+      });
+    },
+    []
+  );
+
+  const handleFinishSetup = (targetView: 'list' | 'menu' = 'list') => {
     setState((prev) => {
-      const adapted = applyDietAndRestrictions(
-        prev.items,
+      const mealCount = Math.max(1, prev.mealSlots.length);
+      const pools = {
+        breakfast: getMatchingDishesForSlot(
+          'breakfast',
+          prev.dietType,
+          prev.hasRestrictions,
+          prev.excludedTags,
+          prev.budget,
+          prev.people,
+          prev.store,
+          mealCount
+        ),
+        lunch: getMatchingDishesForSlot(
+          'lunch',
+          prev.dietType,
+          prev.hasRestrictions,
+          prev.excludedTags,
+          prev.budget,
+          prev.people,
+          prev.store,
+          mealCount
+        ),
+        dinner: getMatchingDishesForSlot(
+          'dinner',
+          prev.dietType,
+          prev.hasRestrictions,
+          prev.excludedTags,
+          prev.budget,
+          prev.people,
+          prev.store,
+          mealCount
+        ),
+      };
+
+      // Always rebuild using saved swipe likes & dislikes so zero meals are skipped
+      // and zero rejected dishes sneak back in
+      const nextMap = buildAutoWeeklyPlan(
+        prev.mealSlots,
+        prev.prepDays,
+        new Set(prev.likedDishIds),
+        new Set(prev.dislikedDishIds),
+        pools
+      );
+
+      const rebuilt = buildShoppingListForWeeklyPlan(
+        nextMap,
+        prev.mealSlots,
         prev.dietType,
         prev.hasRestrictions,
         prev.excludedTags,
-        prev.includeVitamins
+        prev.includeVitamins,
+        prev.items
       );
+
       return {
         ...prev,
-        items: prev.autoAdjustEconomy ? applyEconomyMode(adapted) : adapted,
-        view: 'list',
+        items: prev.autoAdjustEconomy ? applyEconomyMode(rebuilt) : rebuilt,
+        daySlotDishes: nextMap,
+        view: targetView,
       };
     });
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    if (state.dietType !== 'omnivore' || (state.hasRestrictions && state.excludedTags.length > 0)) {
-      showToast(`Список подобран: ${getDietLabel(state.dietType).toLowerCase()}`);
-    }
+    showToast(
+      targetView === 'menu'
+        ? 'Меню на 7 дней собрано — все приёмы пищи заполнены'
+        : 'Список покупок обновлён под выбранные блюда'
+    );
   };
 
   const handleAutoAdjustToggle = () => {
     setState((prev) => {
       const next = !prev.autoAdjustEconomy;
       const restored = restoreStandardItems(prev.items);
-      const adapted = applyDietAndRestrictions(
-        restored,
-        prev.dietType,
-        prev.hasRestrictions,
-        prev.excludedTags,
-        prev.includeVitamins
-      );
-      const nextItems = next ? applyEconomyMode(adapted) : adapted;
-      const bonus = getEconomySwapSavings(prev.store);
+      const nextItems = next ? applyEconomyMode(restored) : restored;
+      const bonus = getEconomySwapSavings(prev.store, restored);
       showToast(
         next
-          ? `Автоподстройка включена — экономия ${formatPlusRub(bonus)} в неделю`
+          ? bonus > 0
+            ? `Автоподстройка включена — экономия ${formatPlusRub(bonus)} по списку`
+            : 'Автоподстройка включена'
           : prev.dietType === 'omnivore'
-            ? 'Вернули стандартный набор с мясом и рыбой'
+            ? 'Вернули стандартный набор продуктов'
             : `Вернули стандартный набор (${getDietLabel(prev.dietType).toLowerCase()})`
       );
       return { ...prev, autoAdjustEconomy: next, items: nextItems };
@@ -513,17 +597,30 @@ export default function BatonApp() {
   };
 
   const handleSelectSlotDish = (dayId: string, slot: MealSlot, dishId: string) => {
-    setState((prev) => ({
-      ...prev,
-      daySlotDishes: {
+    setState((prev) => {
+      const nextPlan = {
         ...prev.daySlotDishes,
         [dayId]: {
           ...(prev.daySlotDishes[dayId] || {}),
           [slot]: dishId,
         },
-      },
-    }));
-    showToast(`Выбрано на ${MEAL_SLOT_LABELS[slot].toLowerCase()}`);
+      };
+      const rebuilt = buildShoppingListForWeeklyPlan(
+        nextPlan,
+        prev.mealSlots,
+        prev.dietType,
+        prev.hasRestrictions,
+        prev.excludedTags,
+        prev.includeVitamins,
+        prev.items
+      );
+      return {
+        ...prev,
+        daySlotDishes: nextPlan,
+        items: prev.autoAdjustEconomy ? applyEconomyMode(rebuilt) : rebuilt,
+      };
+    });
+    showToast(`Выбрано на ${MEAL_SLOT_LABELS[slot].toLowerCase()} — список обновлён`);
   };
 
   const handleMarkCooked = (cookKey: string) => {
@@ -631,6 +728,8 @@ export default function BatonApp() {
                 dietType={state.dietType}
                 hasRestrictions={state.hasRestrictions}
                 excludedTags={state.excludedTags}
+                likedDishIds={state.likedDishIds}
+                dislikedDishIds={state.dislikedDishIds}
                 onPeopleChange={handlePeopleChange}
                 onToggleMealSlot={handleToggleMealSlot}
                 onPrepDaysChange={handlePrepDaysChange}
@@ -643,6 +742,7 @@ export default function BatonApp() {
                 onHasRestrictionsToggle={handleHasRestrictionsToggle}
                 onToggleExcludedTag={handleToggleExcludedTag}
                 onClearExcludedTags={handleClearExcludedTags}
+                onSwipePrefsChange={handleSwipePrefsChange}
                 onOpenCustomBudget={() => setBudgetSheetOpen(true)}
                 onFinishSetup={handleFinishSetup}
               />
@@ -687,6 +787,10 @@ export default function BatonApp() {
                 items={state.items}
                 prepDays={state.prepDays}
                 lunchbox={state.lunchbox}
+                includeVitamins={state.includeVitamins}
+                people={state.people}
+                store={state.store}
+                budget={state.budget}
                 dietType={state.dietType}
                 hasRestrictions={state.hasRestrictions}
                 excludedTags={state.excludedTags}
@@ -712,6 +816,10 @@ export default function BatonApp() {
                 daySlotDishes={state.daySlotDishes}
                 people={state.people}
                 store={state.store}
+                budget={state.budget}
+                dietType={state.dietType}
+                hasRestrictions={state.hasRestrictions}
+                excludedTags={state.excludedTags}
                 lunchbox={state.lunchbox}
                 cookedIds={state.cookedIds}
                 items={state.items}

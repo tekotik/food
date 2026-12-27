@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Image from 'next/image';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  Apple,
   Briefcase,
   Check,
   CheckCircle2,
@@ -14,19 +15,26 @@ import {
 } from 'lucide-react';
 import {
   MEAL_SLOT_LABELS,
-  SLOT_RECIPE_OPTIONS,
+  formatMouths,
   formatPreferencesSummary,
   getDishBasketMatch,
   getEffectiveMenuDays,
   getOrderedMealSlots,
+  getPeopleCount,
   getPrepLabel,
-  getSlotRecipeOption,
   type DietType,
   type MealSlot,
   type MenuDay,
+  type PeopleOption,
   type PrepDaysOption,
   type ShoppingItem,
+  type StoreName,
 } from '@/lib/baton-data';
+import {
+  estimatePlanNutrition,
+  getAnySlotRecipeOption,
+  getMatchingDishesForSlot,
+} from '@/lib/russian-dishes';
 
 interface MenuViewProps {
   menuDays: MenuDay[];
@@ -36,6 +44,10 @@ interface MenuViewProps {
   items: ShoppingItem[];
   prepDays: PrepDaysOption;
   lunchbox: boolean;
+  includeVitamins: boolean;
+  people: PeopleOption;
+  store: StoreName;
+  budget: number;
   dietType: DietType;
   hasRestrictions: boolean;
   excludedTags: string[];
@@ -55,6 +67,10 @@ export default function MenuView({
   items,
   prepDays,
   lunchbox,
+  includeVitamins,
+  people,
+  store,
+  budget,
   dietType,
   hasRestrictions,
   excludedTags,
@@ -67,10 +83,20 @@ export default function MenuView({
 }: MenuViewProps) {
   const effectiveDays = getEffectiveMenuDays(menuDays, prepDays);
   const orderedSlots = getOrderedMealSlots(mealSlots);
+  const peopleCount = getPeopleCount(people);
   const prefsSummary = formatPreferencesSummary(
     dietType,
     hasRestrictions,
     excludedTags
+  );
+  const nutrition = estimatePlanNutrition(
+    daySlotDishes,
+    mealSlots,
+    people,
+    includeVitamins,
+    hasRestrictions,
+    excludedTags,
+    dietType
   );
   const activeDay =
     effectiveDays.find((d) => d.id === activeDayId) || effectiveDays[0];
@@ -144,6 +170,67 @@ export default function MenuView({
         </div>
       </div>
 
+      {/* Compact portions, protein/carbs norm & vitamins bar */}
+      <div className="bg-white rounded-3xl p-4 sm:p-5 border border-[#E4DFD4] grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+        <div className="md:col-span-6 space-y-2.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-[13px] font-bold text-[#181816]">
+              Примерно в день на 1 человека
+            </span>
+            <span className="text-[12px] font-medium text-[#5F5C55] tabular-nums">
+              {orderedSlots.length * 7} из {orderedSlots.length * 7} приёмов · {nutrition.totalWeeklyPortions} порц. на {formatMouths(peopleCount)}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <div className="flex items-baseline justify-between text-[12px] tabular-nums">
+                <span className="font-semibold text-[#181816]">Белки</span>
+                <span className="font-bold text-[#D95400]">
+                  ~{nutrition.avgProteinG} г ({nutrition.proteinPct}%)
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-[#EFECE5] overflow-hidden">
+                <div
+                  className="h-full bg-[#D95400] rounded-full"
+                  style={{ width: `${nutrition.proteinPct}%` }}
+                />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-baseline justify-between text-[12px] tabular-nums">
+                <span className="font-semibold text-[#181816]">Углеводы</span>
+                <span className="font-bold text-[#157A3B]">
+                  ~{nutrition.avgCarbsG} г ({nutrition.carbsPct}%)
+                </span>
+              </div>
+              <div className="h-2 rounded-full bg-[#EFECE5] overflow-hidden">
+                <div
+                  className="h-full bg-[#157A3B] rounded-full"
+                  style={{ width: `${nutrition.carbsPct}%` }}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="md:col-span-6 md:border-l md:border-[#EFECE5] md:pl-4 space-y-1">
+          <div className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#115C2C]">
+            <Apple className="w-3.5 h-3.5 text-[#157A3B] shrink-0" />
+            <span>
+              {nutrition.extraVitaminsIncluded
+                ? 'Витамины рациона на неделю'
+                : 'Базовые витамины из овощей и круп'}
+            </span>
+          </div>
+          <p className="text-[12px] text-[#5F5C55] leading-snug">
+            {nutrition.vitamins.map((v) => v.vitamin).join(', ')}
+            {nutrition.extraVitaminsIncluded
+              ? ' — фрукты, ягоды, овощи и орехи (с учётом ограничений).'
+              : ' — добавьте фрукты и орехи на шаге «Бюджет» для полного запаса.'}
+          </p>
+        </div>
+      </div>
+
       {/* Horizontal day switcher */}
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
         {effectiveDays.map((d) => {
@@ -179,8 +266,17 @@ export default function MenuView({
         </div>
 
         {orderedSlots.map((slot, slotIdx) => {
-          const chosen = getSlotRecipeOption(slot, dayMap[slot], activeDay.id);
-          const options = SLOT_RECIPE_OPTIONS[slot];
+          const chosen = getAnySlotRecipeOption(slot, dayMap[slot], activeDay.id);
+          const options = getMatchingDishesForSlot(
+            slot,
+            dietType,
+            hasRestrictions,
+            excludedTags,
+            budget,
+            people,
+            store,
+            orderedSlots.length
+          ).slice(0, 6);
           const isOpen = expandedSlot === slot;
           const cookKey = `${activeDay.id}:${slot}`;
           const isCooked = cookedIds.includes(cookKey);
@@ -378,7 +474,7 @@ export default function MenuView({
                 </div>
                 <div className="space-y-1">
                   {orderedSlots.map((slot) => {
-                    const rec = getSlotRecipeOption(slot, dMap[slot], d.id);
+                    const rec = getAnySlotRecipeOption(slot, dMap[slot], d.id);
                     return (
                       <div
                         key={slot}

@@ -16,6 +16,7 @@ import {
   Users,
 } from 'lucide-react';
 import StoreBadge from '@/components/StoreBadge';
+import MealSwipeStep from '@/components/MealSwipeStep';
 import {
   ALLERGY_OPTIONS,
   DIET_OPTIONS,
@@ -52,6 +53,8 @@ interface SetupWizardViewProps {
   dietType: DietType;
   hasRestrictions: boolean;
   excludedTags: string[];
+  likedDishIds: string[];
+  dislikedDishIds: string[];
   onPeopleChange: (p: PeopleOption) => void;
   onToggleMealSlot: (slot: MealSlot) => void;
   onPrepDaysChange: (d: PrepDaysOption) => void;
@@ -64,8 +67,13 @@ interface SetupWizardViewProps {
   onHasRestrictionsToggle: () => void;
   onToggleExcludedTag: (tagId: string) => void;
   onClearExcludedTags: () => void;
+  onSwipePrefsChange: (
+    likedIds: string[],
+    dislikedIds: string[],
+    plan: Record<string, Partial<Record<MealSlot, string>>>
+  ) => void;
   onOpenCustomBudget: () => void;
-  onFinishSetup: () => void;
+  onFinishSetup: (targetView?: 'list' | 'menu') => void;
 }
 
 const BUDGET_PRESETS_BY_PEOPLE: Record<PeopleOption, number[]> = {
@@ -96,11 +104,12 @@ const PREP_SCHEDULE_OPTIONS: { value: PrepDaysOption; title: string; hint: strin
   { value: '3', title: 'На 3 дня', hint: 'экономно' },
 ];
 
-const STEP_META: { id: 1 | 2 | 3 | 4; short: string; label: string }[] = [
-  { id: 1, short: '1. База', label: '1. Магазин и рты' },
-  { id: 2, short: '2. График', label: '2. График' },
-  { id: 3, short: '3. Бюджет', label: '3. Бюджет' },
-  { id: 4, short: '4. Питание', label: '4. Питание' },
+const STEP_META: { id: 1 | 2 | 3 | 4 | 5; short: string; label: string; heading: string }[] = [
+  { id: 1, short: '1', label: '1. База', heading: 'Рты и магазин' },
+  { id: 2, short: '2', label: '2. График', heading: 'График' },
+  { id: 3, short: '3', label: '3. Бюджет', heading: 'Бюджет' },
+  { id: 4, short: '4', label: '4. Диета', heading: 'Питание' },
+  { id: 5, short: '5', label: '5. Блюда', heading: 'Выбор блюд' },
 ];
 
 export default function SetupWizardView({
@@ -115,6 +124,8 @@ export default function SetupWizardView({
   dietType,
   hasRestrictions,
   excludedTags,
+  likedDishIds,
+  dislikedDishIds,
   onPeopleChange,
   onToggleMealSlot,
   onPrepDaysChange,
@@ -127,12 +138,13 @@ export default function SetupWizardView({
   onHasRestrictionsToggle,
   onToggleExcludedTag,
   onClearExcludedTags,
+  onSwipePrefsChange,
   onOpenCustomBudget,
   onFinishSetup,
 }: SetupWizardViewProps) {
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
 
-  const goToStep = (next: 1 | 2 | 3 | 4) => {
+  const goToStep = (next: 1 | 2 | 3 | 4 | 5) => {
     setStep(next);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -167,53 +179,56 @@ export default function SetupWizardView({
     }
   };
 
-  const progressWidth = `${step * 25}%`;
+  const progressWidth = `${step * 20}%`;
+  const currentStepMeta = STEP_META[step - 1];
 
   return (
     <section
       aria-label="Пошаговый подбор меню"
-      className="min-h-[calc(100dvh-56px)] flex flex-col max-w-2xl mx-auto px-4 sm:px-6 pt-4 sm:pt-7 pb-28 sm:pb-12"
+      className="min-h-[calc(100dvh-56px)] flex flex-col max-w-2xl mx-auto px-4 sm:px-6 pt-2.5 sm:pt-4 pb-28 sm:pb-12"
     >
-      {/* Focused app step header + progress bar */}
-      <div className="space-y-3 mb-5">
-        <div className="flex items-center justify-between gap-3">
-          <div className="text-[13px] font-semibold text-[#5F5C55] tabular-nums">
-            Шаг {step} из 4
+      {/* Ultra-compact step & progress micro-bar */}
+      <div className="mb-2.5 space-y-1">
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-[11px] font-semibold text-[#5F5C55] tabular-nums truncate">
+            {step}/5 · <span className="text-[#181816]">{currentStepMeta.heading}</span>
           </div>
-          <div className="flex-1 max-w-[180px] h-1.5 rounded-full bg-[#E4DFD4] overflow-hidden">
-            <motion.div
-              className="h-full bg-[#D95400] rounded-full"
-              initial={false}
-              animate={{ width: progressWidth }}
-              transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-            />
+
+          <div className="flex items-center gap-1 shrink-0" role="tablist" aria-label="Шаги">
+            {STEP_META.map((item) => {
+              const active = step === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => goToStep(item.id)}
+                  title={item.heading}
+                  className={`h-5 px-1.5 sm:px-2 rounded-md text-[10px] sm:text-[11px] font-semibold tabular-nums transition cursor-pointer whitespace-nowrap ${
+                    active
+                      ? 'bg-[#181816] text-white'
+                      : 'bg-[#EAE5DA] text-[#5F5C55] hover:text-[#181816]'
+                  }`}
+                >
+                  <span className="sm:hidden">{item.short}</span>
+                  <span className="hidden sm:inline">{item.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[#EAE5DA]">
-          {STEP_META.map((item) => {
-            const active = step === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => goToStep(item.id)}
-                className={`min-h-[44px] px-1.5 sm:px-2 rounded-xl text-[11px] sm:text-[13px] font-semibold transition cursor-pointer whitespace-nowrap truncate ${
-                  active
-                    ? 'bg-white text-[#181816] shadow-sm'
-                    : 'text-[#5F5C55] hover:text-[#181816]'
-                }`}
-              >
-                <span className="sm:hidden">{item.short}</span>
-                <span className="hidden sm:inline">{item.label}</span>
-              </button>
-            );
-          })}
+        <div className="w-full h-[2px] rounded-full bg-[#E4DFD4] overflow-hidden">
+          <motion.div
+            className="h-full bg-[#D95400] rounded-full"
+            initial={false}
+            animate={{ width: progressWidth }}
+            transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+          />
         </div>
       </div>
 
       {/* Main isolated step surface */}
-      <div className="flex-1 bg-white rounded-3xl p-5 sm:p-7 border border-[#E4DFD4] shadow-[0_8px_30px_rgba(24,24,22,0.04)] flex flex-col">
+      <div className="flex-1 bg-white rounded-3xl p-4 sm:p-6 border border-[#E4DFD4] shadow-[0_8px_30px_rgba(24,24,22,0.04)] flex flex-col">
         <AnimatePresence mode="wait">
           {step === 1 && (
             <motion.div
@@ -224,12 +239,46 @@ export default function SetupWizardView({
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
               className="flex-1 flex flex-col gap-6"
             >
+              {/* Bold mouth selector */}
+              <div className="space-y-3.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <h1 className="font-display text-[23px] sm:text-[26px] font-bold tracking-tight text-[#181816] leading-tight">
+                    Укажите число ртов
+                  </h1>
+                  <span className="text-[13px] font-semibold text-[#D95400] whitespace-nowrap shrink-0">
+                    {formatMouths(peopleCount)}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
+                  {MOUTH_OPTIONS.map((opt) => {
+                    const active = people === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => handlePeopleClick(opt.value)}
+                        className={`min-h-[56px] px-2 rounded-2xl border-2 text-[16px] font-bold whitespace-nowrap transition active:scale-[0.98] cursor-pointer ${
+                          active
+                            ? 'border-[#D95400] bg-[#FFF0E5] text-[#B64600]'
+                            : 'border-[#E4DFD4] bg-white text-[#181816] hover:border-[#CFC8B8]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <hr className="border-[#E4DFD4]" />
+
               {/* Store selection */}
               <div className="space-y-3.5">
                 <div className="flex items-center justify-between gap-2">
-                  <h1 className="font-display text-[22px] sm:text-[26px] font-bold tracking-tight text-[#181816] leading-tight">
+                  <h2 className="font-display text-[22px] sm:text-[26px] font-bold tracking-tight text-[#181816] leading-tight">
                     Выберите ваш магазин
-                  </h1>
+                  </h2>
                   <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#D95400] whitespace-nowrap shrink-0">
                     <StoreBadge store={store} size="sm" />
                     <span className="hidden sm:inline">{store}</span>
@@ -252,40 +301,6 @@ export default function SetupWizardView({
                       >
                         <StoreBadge store={st} />
                         <span>{st}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <hr className="border-[#E4DFD4]" />
-
-              {/* Bold mouth selector */}
-              <div className="space-y-3.5">
-                <div className="flex items-baseline justify-between gap-2">
-                  <h2 className="font-display text-[23px] sm:text-[26px] font-bold tracking-tight text-[#181816] leading-tight">
-                    Укажите число ртов
-                  </h2>
-                  <span className="text-[13px] font-semibold text-[#D95400] whitespace-nowrap shrink-0">
-                    {formatMouths(peopleCount)}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2.5">
-                  {MOUTH_OPTIONS.map((opt) => {
-                    const active = people === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => handlePeopleClick(opt.value)}
-                        className={`min-h-[56px] px-2 rounded-2xl border-2 text-[16px] font-bold whitespace-nowrap transition active:scale-[0.98] cursor-pointer ${
-                          active
-                            ? 'border-[#D95400] bg-[#FFF0E5] text-[#B64600]'
-                            : 'border-[#E4DFD4] bg-white text-[#181816] hover:border-[#CFC8B8]'
-                        }`}
-                      >
-                        {opt.label}
                       </button>
                     );
                   })}
@@ -990,6 +1005,33 @@ export default function SetupWizardView({
               </div>
             </motion.div>
           )}
+          {step === 5 && (
+            <motion.div
+              key="wizard-step-5"
+              initial={{ opacity: 0, x: 10 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -10 }}
+              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+              className="flex-1 flex flex-col"
+            >
+              <MealSwipeStep
+                people={people}
+                store={store}
+                budget={budget}
+                mealSlots={mealSlots}
+                prepDays={prepDays}
+                includeVitamins={includeVitamins}
+                dietType={dietType}
+                hasRestrictions={hasRestrictions}
+                excludedTags={excludedTags}
+                likedDishIds={likedDishIds}
+                dislikedDishIds={dislikedDishIds}
+                onSwipePrefsChange={onSwipePrefsChange}
+                onOpenMenu={() => onFinishSetup('menu')}
+                onOpenList={() => onFinishSetup('list')}
+              />
+            </motion.div>
+          )}
         </AnimatePresence>
       </div>
 
@@ -1045,7 +1087,7 @@ export default function SetupWizardView({
                 <ArrowRight className="w-5 h-5" />
               </button>
             </>
-          ) : (
+          ) : step === 4 ? (
             <>
               <button
                 type="button"
@@ -1058,10 +1100,30 @@ export default function SetupWizardView({
               </button>
               <button
                 type="button"
-                onClick={onFinishSetup}
+                onClick={() => goToStep(5)}
                 className="flex-1 min-h-[58px] px-5 rounded-2xl bg-[#D95400] hover:bg-[#B64600] text-white text-[17px] font-bold flex items-center justify-center gap-2 shadow-[0_8px_20px_rgba(217,84,0,0.25)] transition active:scale-[0.99] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#181816]"
               >
-                <span>Показать список</span>
+                <span>Далее: выбрать блюда</span>
+                <ArrowRight className="w-5 h-5" />
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => goToStep(4)}
+                aria-label="Назад к типу питания"
+                className="min-h-[58px] px-4 rounded-2xl border-2 border-[#E4DFD4] bg-white hover:bg-[#EFECE5] text-[#181816] text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 transition active:scale-[0.98] cursor-pointer"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Назад</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onFinishSetup('list')}
+                className="flex-1 min-h-[58px] px-5 rounded-2xl bg-[#D95400] hover:bg-[#B64600] text-white text-[17px] font-bold flex items-center justify-center gap-2 shadow-[0_8px_20px_rgba(217,84,0,0.25)] transition active:scale-[0.99] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#181816]"
+              >
+                <span>Список и меню</span>
                 <ArrowRight className="w-5 h-5" />
               </button>
             </>

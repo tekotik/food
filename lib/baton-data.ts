@@ -96,6 +96,8 @@ export interface BatonState {
   activeDayId: string;
   activeMealSlot: MealSlot;
   daySlotDishes: Record<string, Partial<Record<MealSlot, string>>>;
+  likedDishIds: string[];
+  dislikedDishIds: string[];
   pantryHome: string[];
   cookedIds: string[];
   items: ShoppingItem[];
@@ -1057,12 +1059,22 @@ export const ECONOMY_SWAP_SUMMARY: { from: string; to: string }[] = [
   { from: 'Сложные гарниры', to: 'Гречка, рис, картофель' },
 ];
 
-export function getEconomySwapSavings(store: StoreName): number {
-  const mult = STORE_MULTIPLIERS[store] || 1;
-  return INITIAL_SHOPPING_ITEMS.reduce((sum, item) => {
+export function getEconomySwapSavings(
+  store: StoreName,
+  items?: ShoppingItem[]
+): number {
+  const baseById = new Map(INITIAL_SHOPPING_ITEMS.map((i) => [i.id, i]));
+  const source = items ? items.filter((i) => !i.inHome) : INITIAL_SHOPPING_ITEMS;
+  return source.reduce((sum, item) => {
     const swap = ECONOMY_SWAPS[item.id];
-    if (!swap) return sum;
-    return sum + Math.max(0, Math.round((item.price - swap.price) * mult));
+    const base = baseById.get(item.id);
+    if (!swap || !base) return sum;
+    const oldPrice = getItemPriceForStore(base, store);
+    const newPrice = getItemPriceForStore(
+      { ...item, name: swap.name, unit: swap.unit, price: swap.price, usage: swap.usage },
+      store
+    );
+    return sum + Math.max(0, oldPrice - newPrice);
   }, 0);
 }
 
@@ -1107,13 +1119,15 @@ export function getItemPriceForStore(item: ShoppingItem, store: StoreName): numb
 }
 
 export function getActualSwapSavings(items: ShoppingItem[], store: StoreName): number {
-  const mult = STORE_MULTIPLIERS[store] || 1;
   const baseById = new Map(INITIAL_SHOPPING_ITEMS.map((i) => [i.id, i]));
   return items.reduce((sum, item) => {
+    if (item.inHome) return sum;
     const base = baseById.get(item.id);
     if (!base) return sum;
-    const diff = base.price - item.price;
-    return diff > 0 ? sum + Math.round(diff * mult) : sum;
+    const basePrice = getItemPriceForStore(base, store);
+    const currentPrice = getItemPriceForStore(item, store);
+    const diff = basePrice - currentPrice;
+    return diff > 0 ? sum + diff : sum;
   }, 0);
 }
 
@@ -1326,11 +1340,12 @@ export function getBudgetInsight(
   const count = getPeopleCount(people);
   const mealMult = getMealsMultiplier(mealsPerDay);
   const mult = STORE_MULTIPLIERS[store] || 1;
-  const perPerson = Math.round(budget / count / 50) * 50;
-  const perDay = Math.max(10, Math.round(budget / count / 7));
+  const exactPerPerson = budget / count;
+  const perPerson = Math.round(exactPerPerson / 50) * 50;
+  const perDay = Math.max(10, Math.round(exactPerPerson / 7));
 
-  // Effective thresholds scaled by how many meal slots per day & store price level
-  const scale = mealMult * Math.min(1.1, Math.max(0.88, mult));
+  // Effective thresholds scaled by meal slots per day & store price index
+  const scale = mealMult * Math.max(0.85, mult);
   const survivalMax = 750 * scale;
   const hungryMax = 1200 * scale;
   const veryEconomMax = 1750 * scale;
@@ -1338,11 +1353,78 @@ export function getBudgetInsight(
   const comfortMax = 3600 * scale;
 
   const isOneMouth = count === 1;
-  const scalePrice = (baseRub: number) =>
-    `~${Math.max(30, Math.round((baseRub * mult) / 5) * 5)} ₽`;
+  const portionsFactor = count * mealMult;
 
-  if (perPerson < survivalMax) {
-    const minBasketSum = Math.round((1000 * mult) / 50) * 50;
+  const round5 = (n: number) => Math.max(25, Math.round(n / 5) * 5);
+
+  const exactBuckwheat = SHOPOCLICK_SPB_NOV_2026_ITEM_PRICES.buckwheat?.[store];
+  const exactPasta = SHOPOCLICK_SPB_NOV_2026_ITEM_PRICES.pasta?.[store];
+  const exactEggs = SHOPOCLICK_SPB_NOV_2026_ITEM_PRICES.eggs?.[store];
+
+  // Unit prices for 1 mouth at 3 meals/day using Shopoclick SPb (Nov 2026) where available
+  const unitBreadMin = 130 * mult;
+  const unitGrainsMin =
+    (typeof exactBuckwheat === 'number' ? exactBuckwheat : 65 * mult) + 52 * mult;
+  const unitPastaMin =
+    typeof exactPasta === 'number' ? exactPasta * 2 * 0.72 : 100 * mult;
+  const unitVegMin = 185 * mult;
+  const unitCabbageMin = 85 * mult;
+  const unitEggsC2Min =
+    typeof exactEggs === 'number' ? exactEggs * 0.85 : 105 * mult;
+  const unitEggsC1 =
+    typeof exactEggs === 'number' ? exactEggs : 120 * mult;
+  const unitPoultryMin = 195 * mult;
+
+  const fmtKg = (baseKg: number) => {
+    const val = Math.round(baseKg * portionsFactor * 2) / 2;
+    return `${Math.max(0.5, val).toString().replace('.', ',')} кг`;
+  };
+  const fmtPacks = (basePacks: number) => {
+    const val = Math.max(1, Math.round(basePacks * portionsFactor));
+    if (val === 1) return '1 пачка';
+    if (val >= 2 && val <= 4) return `${val} пачки`;
+    return `${val} пачек`;
+  };
+  const fmtEggs = () => `${Math.max(5, Math.round(10 * portionsFactor / 5) * 5)} шт`;
+  const fmtBreadLoaves = (baseMin: number, baseMax: number) => {
+    const lo = Math.max(1, Math.round(baseMin * portionsFactor));
+    const hi = Math.max(lo, Math.round(baseMax * portionsFactor));
+    return lo === hi ? `${lo} шт` : `${lo}–${hi} шт`;
+  };
+
+  if (exactPerPerson < survivalMax) {
+    const rows = [
+      {
+        name: `Батон и ржаной хлеб (${fmtBreadLoaves(2, 3)})`,
+        numPrice: round5(unitBreadMin * portionsFactor),
+      },
+      {
+        name: `Геркулес и гречка (${fmtPacks(2)})`,
+        numPrice: round5(unitGrainsMin * portionsFactor),
+      },
+      {
+        name: `Макароны недорогие (${fmtPacks(2)})`,
+        numPrice: round5(unitPastaMin * portionsFactor),
+      },
+      {
+        name: `Картофель, лук, морковь (${fmtKg(3)})`,
+        numPrice: round5(unitVegMin * portionsFactor),
+      },
+      {
+        name: `Капуста белокочанная (${fmtKg(1.5)})`,
+        numPrice: round5(unitCabbageMin * portionsFactor),
+      },
+      {
+        name: `Яйца С2 (${fmtEggs()})`,
+        numPrice: round5(unitEggsC2Min * portionsFactor),
+      },
+      {
+        name: 'Куриные спинки / крылья / печень',
+        numPrice: round5(unitPoultryMin * portionsFactor),
+      },
+    ];
+    const exactMinSum = rows.reduce((sum, r) => sum + r.numPrice, 0);
+
     return {
       perPerson,
       perDay,
@@ -1351,21 +1433,49 @@ export function getBudgetInsight(
       desc: `По ~${formatRub(perDay)} в день на рот — без домашних запасов прожить тяжело.`,
       verdictTitle: 'Впроголодь — почти только батон и крупа',
       verdictDesc: `На ${formatRub(budget)} для ${formatMouths(count)} хватит лишь на самый дешёвый базовый минимум в «${store}». Проверьте, что уже есть дома (масло, соль, чай, крупы), и берите крупные фасовки в дискаунтере.`,
-      sampleTitle: `Примерный минимум на ~${formatRub(minBasketSum)} (на неделю):`,
-      sampleBasket: [
-        { name: 'Батон и ржаной хлеб (2–3 шт)', price: scalePrice(135) },
-        { name: 'Геркулес и гречка (2 пачки)', price: scalePrice(155) },
-        { name: 'Макароны недорогие (2 пачки)', price: scalePrice(115) },
-        { name: 'Картофель, лук, морковь (3 кг)', price: scalePrice(190) },
-        { name: 'Капуста белокочанная (1,5 кг)', price: scalePrice(85) },
-        { name: 'Яйца С2 (10 шт)', price: scalePrice(120) },
-        { name: 'Куриные спинки / крылья / печень', price: scalePrice(200) },
-      ],
-      sampleNote: `Итого ~${formatRub(minBasketSum)}: каши, суп на картошке и капусте, макароны, хлеб и немного белка. Без сыра, фруктов и сладостей.`,
+      sampleTitle: `Примерный минимум на ~${formatRub(exactMinSum)} (${formatMouths(count)}, неделя):`,
+      sampleBasket: rows.map((r) => ({ name: r.name, price: `~${formatRub(r.numPrice)}` })),
+      sampleNote: `Итого ~${formatRub(exactMinSum)}: каши, суп на картошке и капусте, макароны, хлеб и немного белка. Без сыра, фруктов и сладостей.`,
     };
   }
 
-  if (perPerson < hungryMax) {
+  if (exactPerPerson < hungryMax) {
+    const rows = [
+      {
+        name: `Батон и хлеб (${fmtBreadLoaves(2, 2)})`,
+        numPrice: round5(105 * mult * portionsFactor),
+      },
+      {
+        name: `Гречка и овсянка (${fmtPacks(2)})`,
+        numPrice: round5(unitGrainsMin * portionsFactor),
+      },
+      {
+        name: `Макароны (${fmtPacks(2)})`,
+        numPrice: round5(unitPastaMin * portionsFactor),
+      },
+      {
+        name: `Картофель, лук, морковь (${fmtKg(2.5)})`,
+        numPrice: round5(165 * mult * portionsFactor),
+      },
+      {
+        name: `Капуста белокочанная (${fmtKg(1.2)})`,
+        numPrice: round5(75 * mult * portionsFactor),
+      },
+      {
+        name: `Яйца С1 (${fmtEggs()})`,
+        numPrice: round5(unitEggsC1 * portionsFactor),
+      },
+      {
+        name: `Куриная голень или печень (${fmtKg(0.8)})`,
+        numPrice: round5(215 * mult * portionsFactor),
+      },
+      {
+        name: 'Запас на чай, соль, яблоки',
+        numPrice: round5(55 * mult * portionsFactor),
+      },
+    ];
+    const exactHungrySum = rows.reduce((sum, r) => sum + r.numPrice, 0);
+
     return {
       perPerson,
       perDay,
@@ -1376,18 +1486,9 @@ export function getBudgetInsight(
       verdictDesc: isOneMouth
         ? `На 1 рот за ${formatRub(budget)} неделю прожить реально, если готовить дома из дешёвых продуктов в «${store}» и не покупать готовое.`
         : `На ${formatMouths(count)} выйдет строго базовый набор: сытно за счёт круп и картофеля, почти без разнообразия и перекусов.`,
-      sampleTitle: `Что примерно войдёт на ${formatRub(Math.min(budget, 1000 * count))}:`,
-      sampleBasket: [
-        { name: 'Батон и хлеб (2 шт)', price: scalePrice(105 * count) },
-        { name: 'Гречка и овсянка (2 пачки)', price: scalePrice(155 * count) },
-        { name: 'Макароны (1–2 пачки)', price: scalePrice(110 * count) },
-        { name: 'Картофель, лук, морковь (2,5 кг)', price: scalePrice(165 * count) },
-        { name: 'Капуста белокочанная (1,2 кг)', price: scalePrice(75 * count) },
-        { name: 'Яйца С1 (10 шт)', price: scalePrice(125 * count) },
-        { name: 'Куриная голень или печень (800 г)', price: scalePrice(215 * count) },
-        { name: 'Запас на чай, соль, яблоки', price: scalePrice(50 * count) },
-      ],
-      sampleNote: `Меню на неделю: овсянка/яйца утром, постные или куриные щи в обед, гречка/макароны с курицей или печенью вечером.`,
+      sampleTitle: `Примерный набор на ~${formatRub(exactHungrySum)} (${formatMouths(count)}, неделя):`,
+      sampleBasket: rows.map((r) => ({ name: r.name, price: `~${formatRub(r.numPrice)}` })),
+      sampleNote: `Итого ~${formatRub(exactHungrySum)}: овсянка/яйца утром, постные или куриные щи в обед, гречка/макароны с курицей или печенью вечером.`,
     };
   }
 
@@ -1497,15 +1598,13 @@ export function getBudgetScenario(
   const perPerson = Math.round(budget / count / 50) * 50;
   const tightThreshold = 1600 * mealMult;
   const comfortThreshold = 3200 * mealMult;
-  const mult = STORE_MULTIPLIERS[store] || 1;
+  void prepDays;
 
   // Real store swap savings from switching meat/fish/cherries -> chicken/subproducts/seasonal veggies
   const economyBonus = getEconomySwapSavings(store);
 
-  // Batch prep + store efficiency savings compared to spontaneous single-evening buys
-  const prepSaving = prepDays === '3' ? 240 : prepDays === '2' ? 160 : 0;
-  const storeSaving = mult < 1 ? Math.round((1 - mult) * 2200) : 0;
-  const baseSavings = Math.max(120, Math.round(prepSaving + storeSaving + pantrySavings));
+  // Only real verifiable savings (no invented baseline)
+  const baseSavings = Math.max(0, Math.round(pantrySavings));
   const totalSavings = baseSavings + (autoAdjustEconomy ? economyBonus : 0);
 
   if (perPerson < tightThreshold) {
@@ -1901,6 +2000,8 @@ export function createInitialState(): BatonState {
     activeDayId: 'mon',
     activeMealSlot: 'breakfast',
     daySlotDishes: {},
+    likedDishIds: [],
+    dislikedDishIds: [],
     pantryHome: ['Соль и перец', 'Раст. масло'],
     cookedIds: [],
     items: INITIAL_SHOPPING_ITEMS.map((i) => ({
