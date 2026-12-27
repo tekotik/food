@@ -261,7 +261,7 @@ export default function MenuView({
         <div className="md:col-span-6 space-y-2.5">
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-[13px] font-bold text-[#181816]">
-              Примерно в день на 1 рот
+              Примерно в день на 1 человека
             </span>
             <span className="text-[12px] font-medium text-[#5F5C55] tabular-nums">
               {orderedSlots.length * 7} из {orderedSlots.length * 7} приёмов · {nutrition.totalWeeklyPortions} порц. на {formatMouths(displayMouths)}

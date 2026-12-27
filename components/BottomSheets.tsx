@@ -279,7 +279,7 @@ export function BudgetSheet({ open, value, min, onClose, onSave }: BudgetSheetPr
     <SheetShell
       open={open}
       title="Свой бюджет на неделю"
-      subtitle={`Рекомендуем от ${formatRub(min)} для выбранного числа ртов`}
+      subtitle={`Рекомендуем от ${formatRub(min)} для выбранного числа людей`}
       onClose={onClose}
     >
       {open && <BudgetSheetForm key={value} value={value} onClose={onClose} onSave={onSave} />}

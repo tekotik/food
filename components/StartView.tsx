@@ -108,7 +108,7 @@ export default function StartView({ onNavigate }: StartViewProps) {
             </div>
 
             <p className="text-[16px] sm:text-[17px] leading-[1.58] text-[#5F5C55] max-w-[48ch] pt-1">
-              Выберите магазин рядом с домом, число ртов, график готовки и бюджет —
+              Выберите магазин рядом с домом, число людей, график готовки и бюджет —
               «Батон» откроет пошаговое приложение с честным списком покупок по отделам
               и экономией, которую сразу видно в рублях.
             </p>
@@ -122,7 +122,7 @@ export default function StartView({ onNavigate }: StartViewProps) {
                   ≈{formatRub(dayExampleTotal)}
                 </div>
                 <div className="text-[12px] sm:text-[13px] text-[#5F5C55] mt-0.5 leading-snug">
-                  день на 1 рот в «Верном»
+                  день на 1 человека в «Верном»
                 </div>
               </div>
               <div>

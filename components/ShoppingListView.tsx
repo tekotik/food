@@ -11,6 +11,7 @@ import {
   Home,
   MessageSquare,
   PiggyBank,
+  Plus,
   Repeat2,
   RotateCcw,
   Share2,
@@ -20,6 +21,7 @@ import {
 } from 'lucide-react';
 import StoreBadge from '@/components/StoreBadge';
 import {
+  PANTRY_CATALOG_ITEMS,
   PANTRY_OPTIONS,
   STORE_LIST,
   STORE_NOTES,
@@ -208,6 +210,7 @@ export default function ShoppingListView({
   const adjHigh = Math.round(basketTotal * 1.1);
   void mealsCount;
   void includeVitamins;
+  void pantryHome;
 
   const visibleDepartments = useMemo(() => {
     const source = filter === 'todo' ? activeItems.filter((i) => !i.checked) : activeItems;
@@ -409,32 +412,39 @@ export default function ShoppingListView({
             )}
           </div>
 
-          {/* Base pantry */}
+          {/* Base pantry: pick items to ADD to the shopping list */}
           <div className="bg-white rounded-3xl p-4 sm:p-5 border border-[#E4DFD4] space-y-3">
             <div>
               <div className="text-[13px] font-semibold text-[#181816]">
-                Базовые продукты дома
+                Базовые продукты — что добавить
               </div>
               <div className="text-[12px] text-[#5F5C55] mt-0.5">
-                Отметьте, чтобы не добавлять в корзину
+                Отметьте, если закончилось — добавим в список покупок
               </div>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {PANTRY_OPTIONS.map((name) => {
-                const active = pantryHome.includes(name);
+                const tpl = PANTRY_CATALOG_ITEMS[name];
+                const added = Boolean(
+                  tpl && items.some((i) => i.id === tpl.id && !i.inHome)
+                );
                 return (
                   <button
                     key={name}
                     type="button"
-                    aria-pressed={active}
+                    aria-pressed={added}
                     onClick={() => onTogglePantry(name)}
                     className={`min-h-[40px] px-3 rounded-xl text-[13px] font-medium border flex items-center gap-1.5 transition cursor-pointer ${
-                      active
-                        ? 'border-[#157A3B] bg-[#E6F5EB] text-[#115C2C]'
-                        : 'border-[#E4DFD4] bg-white text-[#5F5C55] hover:border-[#CFC8B8]'
+                      added
+                        ? 'border-[#D95400] bg-[#FFF0E5] text-[#B64600] font-semibold'
+                        : 'border-[#E4DFD4] bg-white text-[#3F3D38] hover:border-[#CFC8B8]'
                     }`}
                   >
-                    {active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                    {added ? (
+                      <Check className="w-3.5 h-3.5 shrink-0" strokeWidth={2.6} />
+                    ) : (
+                      <Plus className="w-3.5 h-3.5 shrink-0 text-[#5F5C55]" strokeWidth={2.4} />
+                    )}
                     <span>{name}</span>
                   </button>
                 );

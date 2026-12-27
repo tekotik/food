@@ -666,7 +666,7 @@ export default function MealSwipeStep({
 
         <div className="rounded-2xl border border-[#E4DFD4] bg-white p-3.5 space-y-2">
           <div className="text-[13px] font-bold text-[#181816]">
-            Полная неделя ({summary.filledMealsPerPerson} приёмов на 1 рот)
+            Полная неделя ({summary.filledMealsPerPerson} приёмов на 1 человека)
           </div>
           <div className="divide-y divide-[#EFECE5] max-h-[210px] overflow-y-auto pr-1">
             {WEEK_DAYS.map((d) => (
@@ -694,7 +694,7 @@ export default function MealSwipeStep({
         <div className="rounded-2xl border border-[#E4DFD4] bg-white p-4 space-y-3.5">
           <div>
             <div className="text-[15px] font-bold text-[#181816]">
-              Примерно в день на 1 взрослый рот
+              Примерно в день на 1 взрослого человека
             </div>
             <div className="text-[12px] text-[#5F5C55] mt-0.5">
               Чтобы примерно закрывать дневную норму белка и углеводов

@@ -123,12 +123,12 @@ const REPEAT_DAY_OPTIONS: { value: RepeatDaysOption; label: string }[] = [
 function getBudgetPresetsForMouths(effectiveMouths: number): number[] {
   const key = Math.min(6, Math.max(1, Math.round(effectiveMouths)));
   const map: Record<number, number[]> = {
-    1: [1500, 2500, 4500],
-    2: [3000, 5500, 8500],
-    3: [4500, 7500, 11000],
-    4: [6000, 9500, 14000],
-    5: [7500, 11500, 16500],
-    6: [9000, 13500, 19500],
+    1: [1200, 1800, 2500, 3500, 5000, 7500],
+    2: [2200, 3200, 4500, 6500, 9000, 12500],
+    3: [3200, 4500, 6500, 9000, 12500, 17500],
+    4: [4200, 6000, 8500, 12000, 16500, 22000],
+    5: [5200, 7500, 10500, 14500, 20000, 26000],
+    6: [6200, 9000, 12500, 17500, 24000, 30000],
   };
   return map[key] || map[2];
 }
@@ -140,7 +140,7 @@ const MEAL_SLOT_OPTIONS: { value: MealSlot; title: string; subtitle: string }[] 
 ];
 
 const STEP_META: { id: 1 | 2 | 3 | 4 | 5; short: string; label: string; heading: string }[] = [
-  { id: 1, short: '1', label: '1. Рты', heading: 'Рты и магазин' },
+  { id: 1, short: '1', label: '1. Люди', heading: 'Люди и магазин' },
   { id: 2, short: '2', label: '2. График', heading: 'График готовки' },
   { id: 3, short: '3', label: '3. Бюджет', heading: 'Бюджет' },
   { id: 4, short: '4', label: '4. Диета', heading: 'Питание и техника' },
@@ -399,7 +399,7 @@ export default function SetupWizardView({
               <div className="space-y-3">
                 <div className="flex items-baseline justify-between gap-2">
                   <h1 className="font-display text-[17px] sm:text-[19px] font-bold tracking-tight text-[#181816] leading-tight">
-                    Выберите число ртов
+                    Выберите число людей
                   </h1>
                   <span className="text-[12px] font-semibold text-[#B64600] whitespace-nowrap shrink-0 tabular-nums">
                     {mouthsLabel}
@@ -449,7 +449,7 @@ export default function SetupWizardView({
                       <span className="text-[12px] font-bold text-[#181816]">Дети</span>
                       <span className="text-[11px] text-[#5F5C55] truncate tabular-nums">
                         {hasChildren
-                          ? `учитываем: ${childrenCount} (по 0,5 рта)`
+                          ? `учитываем: ${childrenCount} (по 0,5 человека)`
                           : 'нет · выключено'}
                       </span>
                     </div>
@@ -476,7 +476,7 @@ export default function SetupWizardView({
                         <div className="space-y-1 pt-0.5">
                           <div className="flex items-baseline justify-between text-[11px] font-semibold text-[#5F5C55]">
                             <span>Сколько детей</span>
-                            <span>по 0,5 рта на ребёнка</span>
+                            <span>по 0,5 человека на ребёнка</span>
                           </div>
                           <div className="grid grid-cols-5 gap-1.5">
                             {CHILD_COUNT_OPTIONS.map((num) => {
@@ -940,7 +940,7 @@ export default function SetupWizardView({
                     {insight.tier}
                   </div>
                   <div className="text-[13px] font-medium text-[#5F5C55] mt-0.5 tabular-nums">
-                    ≈ {formatRub(insight.perPerson)} на рот · ~{formatRub(insight.perDay)} в день
+                    ≈ {formatRub(insight.perPerson)} на человека · ~{formatRub(insight.perDay)} в день
                   </div>
                 </div>
 
@@ -1668,7 +1668,7 @@ export default function SetupWizardView({
               <button
                 type="button"
                 onClick={() => goToStep(1)}
-                aria-label="Назад к магазину и числу ртов"
+                aria-label="Назад к магазину и числу людей"
                 className="min-h-[58px] px-4 rounded-2xl border-2 border-[#E4DFD4] bg-white hover:bg-[#EFECE5] text-[#181816] text-[15px] font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 transition active:scale-[0.98] cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />

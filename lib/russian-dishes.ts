@@ -44,6 +44,10 @@ export interface RussianSwipeDish extends SlotRecipeOption {
   proteinG: number;
   /** Approximate carbohydrates in grams per 1 adult serving */
   carbsG: number;
+  /** Pricing tier: comfort dishes (e.g. red fish, omega-3) are promoted on good budgets */
+  tier?: 'budget' | 'comfort';
+  /** Rich in omega-3 fatty acids and quality protein */
+  omega3?: boolean;
 }
 
 export const WEEK_DAYS: { id: string; day: string; shortDay: string }[] = [
@@ -321,6 +325,39 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       categoryLabel: 'За 5 минут',
       proteinG: 8,
       carbsG: 36,
+    },
+    {
+      id: 'ru-bf-salmon-toast',
+      slot: 'breakfast',
+      dish: 'Тосты с красной рыбой и яйцом',
+      time: '10 мин',
+      portions: '2 порции',
+      image: '/images/dishes/ru-bf-salmon-toast.webp',
+      note: 'Качественный белок и омега-3 с утра — идеально, когда позволяет бюджет.',
+      requiredItemIds: ['ext_salmon', 'ext_cream_cheese', 'bread', 'eggs', 'cucumber_tomato', 'dill'],
+      ingredients: [
+        { itemId: 'bread', name: 'Хлеб ржаной или цельнозерновой', amountBase: '4 ломтика' },
+        { itemId: 'ext_cream_cheese', name: 'Творожный сыр сливочный', amountBase: '60 г' },
+        { itemId: 'ext_salmon', name: 'Красная рыба (филе лосося / форели)', amountBase: '120 г' },
+        { itemId: 'eggs', name: 'Яйца варёные', amountBase: '2 шт' },
+        { itemId: 'cucumber_tomato', name: 'Огурец свежий', amountBase: '1 шт' },
+        { itemId: 'dill', name: 'Укроп', amountBase: '2 веточки' },
+      ],
+      steps: [
+        'Отварите яйца вкрутую (8 минут), остудите и нарежьте кружочками.',
+        'Подсушите хлеб на сухой сковороде, намажьте творожным сыром.',
+        'Выложите тонкие ломтики красной рыбы, яйцо, огурец и свежий укроп.',
+      ],
+      diets: ['omnivore', 'pescatarian'],
+      tags: ['fish', 'gluten', 'lactose', 'eggs'],
+      equipmentSets: [['stove']],
+      priceForTwo: 460,
+      batchFriendly: false,
+      categoryLabel: 'Омега-3 · белок',
+      proteinG: 24,
+      carbsG: 28,
+      tier: 'comfort',
+      omega3: true,
     },
   ],
 
@@ -626,6 +663,37 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       categoryLabel: 'Суп · ультрабюджет',
       proteinG: 5,
       carbsG: 32,
+    },
+    {
+      id: 'ru-ln-salmon-soup',
+      slot: 'lunch',
+      dish: 'Уха из красной рыбы с картофелем и укропом',
+      time: '30 мин',
+      portions: '4–5 порций',
+      image: '/images/dishes/ru-ln-salmon-soup.webp',
+      note: 'Наваристый суп с лососем или форелью: легко усваивается и богат омега-3.',
+      requiredItemIds: ['ext_salmon', 'potato', 'onion_carrot', 'dill'],
+      ingredients: [
+        { itemId: 'ext_salmon', name: 'Красная рыба (филе лосося / форели)', amountBase: '350 г' },
+        { itemId: 'potato', name: 'Картофель', amountBase: '4 шт' },
+        { itemId: 'onion_carrot', name: 'Морковь и лук', amountBase: '2 шт' },
+        { itemId: 'dill', name: 'Укроп свежий', amountBase: '3 веточки' },
+      ],
+      steps: [
+        'Вскипятите 1,8 л воды, добавьте кубики картофеля, морковь и лук, варите 12 минут.',
+        'Опустите крупные кусочки красной рыбы и томите на слабом огне ещё 10 минут.',
+        'Посолите, добавьте лавровый лист и щедро посыпьте укропом.',
+      ],
+      diets: ['omnivore', 'pescatarian'],
+      tags: ['fish'],
+      equipmentSets: [['stove'], ['multicooker']],
+      priceForTwo: 520,
+      batchFriendly: true,
+      categoryLabel: 'Омега-3 · суп',
+      proteinG: 26,
+      carbsG: 24,
+      tier: 'comfort',
+      omega3: true,
     },
   ],
 
@@ -981,6 +1049,37 @@ export const RUSSIAN_SWIPE_DISHES: Record<MealSlot, RussianSwipeDish[]> = {
       proteinG: 10,
       carbsG: 66,
     },
+    {
+      id: 'ru-dn-salmon-rice',
+      slot: 'dinner',
+      dish: 'Красная рыба с рисом и свежим салатом',
+      time: '25 мин',
+      portions: '2–3 порции',
+      image: '/images/dishes/ru-dn-salmon-rice.webp',
+      note: 'Сытный ужин с качественным белком, омега-3 и витамином D — украшение хорошего бюджета.',
+      requiredItemIds: ['ext_salmon', 'ext_rice', 'cucumber_tomato', 'dill'],
+      ingredients: [
+        { itemId: 'ext_salmon', name: 'Красная рыба (филе лосося / форели)', amountBase: '320 г' },
+        { itemId: 'ext_rice', name: 'Рис круглозёрный', amountBase: '180 г' },
+        { itemId: 'cucumber_tomato', name: 'Огурцы и помидоры', amountBase: '2 шт' },
+        { itemId: 'dill', name: 'Укроп', amountBase: '2 веточки' },
+      ],
+      steps: [
+        'Отварите рис до рассыпчатости в подсоленной воде (15–18 минут).',
+        'Обжарьте филе красной рыбы на сковороде по 3–4 минуты с каждой стороны (или запеките 15 минут при 190 °C).',
+        'Нарежьте свежие огурцы и помидоры, посыпьте укропом и подавайте рядом с рыбой и рисом.',
+      ],
+      diets: ['omnivore', 'pescatarian'],
+      tags: ['fish'],
+      equipmentSets: [['stove'], ['oven']],
+      priceForTwo: 590,
+      batchFriendly: false,
+      categoryLabel: 'Омега-3 · ужин',
+      proteinG: 32,
+      carbsG: 38,
+      tier: 'comfort',
+      omega3: true,
+    },
   ],
 };
 
@@ -1046,6 +1145,10 @@ function getDishBases(dish: RussianSwipeDish): string[] {
   if (req.has('chicken') || req.has('ext_drumsticks')) bases.push('chicken');
   if (req.has('ext_liver')) bases.push('liver');
   if (req.has('fish')) bases.push('fish');
+  if (req.has('ext_salmon')) {
+    bases.push('fish');
+    bases.push('salmon');
+  }
   if (req.has('pasta')) bases.push('pasta');
   if (req.has('buckwheat')) bases.push('buckwheat');
   if (req.has('ext_rice')) bases.push('rice');
@@ -1131,6 +1234,7 @@ export function getMatchingDishesForSlot(
   const mealMult = getMealsMultiplier(Math.max(1, mealSlotsCount));
   const perPersonBudget = budget / peopleCount;
   const isTightBudget = perPersonBudget < 2100 * mealMult * storeMult;
+  const isComfortBudget = perPersonBudget >= 2800 * mealMult * storeMult;
 
   const perSlotTarget =
     (budget / 7 / Math.max(1, mealMult)) * (slot === 'breakfast' ? 0.65 : 1.15);
@@ -1139,9 +1243,22 @@ export function getMatchingDishesForSlot(
     const costA = estimateDishCost(a, people, store);
     const costB = estimateDishCost(b, people, store);
     if (isTightBudget) {
+      const comfortA = a.tier === 'comfort' ? 1 : 0;
+      const comfortB = b.tier === 'comfort' ? 1 : 0;
+      if (comfortA !== comfortB) return comfortA - comfortB;
       if (costA !== costB) return costA - costB;
       if (a.batchFriendly !== b.batchFriendly) return a.batchFriendly ? -1 : 1;
       return 0;
+    }
+    if (isComfortBudget) {
+      const omegaA = a.omega3 ? 1 : 0;
+      const omegaB = b.omega3 ? 1 : 0;
+      if (omegaA !== omegaB) return omegaB - omegaA;
+      const comfortA = a.tier === 'comfort' ? 1 : 0;
+      const comfortB = b.tier === 'comfort' ? 1 : 0;
+      if (comfortA !== comfortB) return comfortB - comfortA;
+      if (a.proteinG !== b.proteinG) return b.proteinG - a.proteinG;
+      return costB - costA;
     }
     const fitsA = costA <= perSlotTarget * 1.35 ? 1 : 0;
     const fitsB = costB <= perSlotTarget * 1.35 ? 1 : 0;
@@ -1426,6 +1543,9 @@ export function buildAutoWeeklyPlan(
   const isTightBudget = budgetContext
     ? perPersonBudget < 2150 * mealMult * storeMult
     : false;
+  const isComfortBudget = budgetContext
+    ? perPersonBudget >= 2800 * mealMult * storeMult
+    : false;
 
   const usedBasesOnDay = new Map<number, Set<string>>();
   for (let i = 0; i < WEEK_DAYS.length; i += 1) {
@@ -1500,8 +1620,15 @@ export function buildAutoWeeklyPlan(
             : cand.priceForTwo;
 
         const budgetScore = isTightBudget
-          ? marginalCost * 0.65 + dishCost * 0.14
-          : marginalCost * 0.08;
+          ? marginalCost * 0.65 +
+            dishCost * 0.14 +
+            (cand.tier === 'comfort' ? 350 : 0)
+          : isComfortBudget
+            ? marginalCost * 0.04 -
+              (cand.omega3 ? 190 : 0) -
+              (cand.tier === 'comfort' ? 95 : 0) -
+              cand.proteinG * 3.5
+            : marginalCost * 0.08 + (cand.tier === 'comfort' ? 90 : 0);
 
         const score =
           repeatPenalty +
@@ -1916,6 +2043,26 @@ const EXTRA_PLAN_ITEMS: Record<string, Omit<ShoppingItem, 'checked' | 'inHome'>>
     usage: 'быстрый ужин за 15 минут',
     swaps: [],
   },
+  ext_salmon: {
+    id: 'ext_salmon',
+    name: 'Красная рыба (филе лосося / форели)',
+    unit: '400 г',
+    packGrams: 400,
+    dept: 'Мясо и рыба',
+    price: 499,
+    usage: 'источник белка и омега-3',
+    swaps: [],
+  },
+  ext_cream_cheese: {
+    id: 'ext_cream_cheese',
+    name: 'Творожный сыр сливочный',
+    unit: '140 г',
+    packGrams: 140,
+    dept: 'Молочное и яйца',
+    price: 129,
+    usage: 'на тосты с рыбой',
+    swaps: [],
+  },
 };
 
 function isItemBlockedByCustomTerms(itemName: string, freeTerms: string[]): boolean {
@@ -2176,6 +2323,8 @@ export function buildShoppingListForWeeklyPlan(
     if (!usedBy || usedBy.length === 0) continue;
 
     if (ext.id === 'ext_tvorog' && (dietType === 'vegan' || blocked.has('lactose'))) continue;
+    if (ext.id === 'ext_cream_cheese' && (dietType === 'vegan' || blocked.has('lactose'))) continue;
+    if (ext.id === 'ext_salmon' && (dietType === 'vegetarian' || dietType === 'vegan' || blocked.has('fish'))) continue;
     if (ext.id === 'ext_hummus' && blocked.has('sesame')) continue;
     if (ext.id === 'ext_varenyky' && blocked.has('gluten')) continue;
     if ((ext.id === 'ext_liver' || ext.id === 'ext_drumsticks') && dietType !== 'omnivore') {
@@ -2263,12 +2412,16 @@ export function estimatePlanNutrition(
 
   let totalP = 0;
   let totalC = 0;
+  let hasOmega3Fish = false;
   for (const day of WEEK_DAYS) {
     for (const slot of ordered) {
       const dish = findAnyRussianDish(slot, plan[day.id]?.[slot]);
       if (dish) {
         totalP += dish.proteinG;
         totalC += dish.carbsG;
+        if (dish.omega3 || dish.requiredItemIds.includes('ext_salmon')) {
+          hasOmega3Fish = true;
+        }
       }
     }
   }
@@ -2292,7 +2445,7 @@ export function estimatePlanNutrition(
     if (dietType === 'omnivore') {
       boostParts.push('курицу или печень');
     } else if (dietType === 'pescatarian' && !blocked.has('fish')) {
-      boostParts.push('филе минтая');
+      boostParts.push('красную рыбу или минтай');
     }
     if (dietType !== 'vegan' && !blocked.has('eggs')) {
       boostParts.push('яйца');
@@ -2360,7 +2513,12 @@ export function estimatePlanNutrition(
       source: 'картофель, гречка и цельные крупы',
     });
   }
-
+  if (hasOmega3Fish && !blocked.has('fish') && (dietType === 'omnivore' || dietType === 'pescatarian')) {
+    vitamins.unshift({
+      vitamin: 'Омега-3 и витамин D',
+      source: 'красная рыба (лосось / форель)',
+    });
+  }
   return {
     avgProteinG,
     avgCarbsG,

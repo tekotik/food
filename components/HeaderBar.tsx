@@ -60,24 +60,24 @@ export default function HeaderBar({
 
   const pillLabel =
     savingsNow > 0
-      ? formatPlusRub(savingsNow)
-      : savingsNow === 0 && isDeposited
-        ? 'Отложено ✓'
+      ? `Заработано ${formatPlusRub(savingsNow)}`
+      : savingsNow === 0 && earnedBalance > 0
+        ? `Заработано ${formatRub(earnedBalance)}`
         : savingsNow === 0
-          ? '0 ₽'
+          ? 'Заработано 0 ₽'
           : `−${formatRub(Math.abs(savingsNow))}`;
 
   const pillAriaLabel =
     savingsNow > 0
-      ? `Экономия сейчас: плюс ${Math.round(savingsNow)} ${pluralizeRubles(savingsNow)}. Нажмите, чтобы отложить`
-      : savingsNow === 0 && isDeposited
-        ? 'Текущая экономия уже отложена. Нажмите, чтобы открыть копилку'
+      ? `Заработано сейчас: плюс ${Math.round(savingsNow)} ${pluralizeRubles(savingsNow)}. Нажмите, чтобы открыть копилку`
+      : savingsNow === 0 && earnedBalance > 0
+        ? `Заработано всего: ${Math.round(earnedBalance)} ${pluralizeRubles(earnedBalance)}. Нажмите, чтобы открыть копилку`
         : savingsNow === 0
-          ? 'Экономия сейчас: 0 рублей. Нажмите, чтобы открыть копилку'
+          ? 'Заработано: 0 рублей. Нажмите, чтобы открыть копилку'
           : `Экономия сейчас: минус ${Math.abs(Math.round(savingsNow))} ${pluralizeRubles(savingsNow)}. Нажмите, чтобы открыть копилку`;
 
   const pillStyle =
-    savingsNow > 0 || (savingsNow === 0 && isDeposited)
+    savingsNow > 0 || (savingsNow === 0 && (isDeposited || earnedBalance > 0))
       ? 'bg-[#E6F5EB] border-[#9ED6B1] text-[#115C2C] hover:bg-[#D8F0DF]'
       : savingsNow < 0
         ? 'bg-[#FFF0E5] border-[#F5CBA7] text-[#B64600] hover:bg-[#FFE3CE]'
@@ -91,19 +91,19 @@ export default function HeaderBar({
 
   return (
     <header className="sticky top-0 z-30 h-14 bg-[#F6F4EF]/95 backdrop-blur-md border-b border-[#E4DFD4]">
-      <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-6">
-        {/* Zone 1: Single-line brand wordmark + savings pill */}
-        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+      <div className="max-w-6xl mx-auto h-full px-2.5 sm:px-6 flex items-center justify-between gap-1.5 sm:gap-6">
+        {/* Zone 1: Single-line brand wordmark + earned pill */}
+        <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
           <button
             type="button"
             onClick={() => onNavigate('start')}
-            className="inline-flex items-center gap-2 text-[#181816] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95400] rounded-lg"
+            className="inline-flex items-center gap-1.5 sm:gap-2 text-[#181816] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95400] rounded-lg"
             aria-label="На главную Батон"
           >
-            <span className="w-8 h-8 rounded-xl bg-[#181816] text-white flex items-center justify-center shrink-0">
-              <Wheat className="w-4 h-4" strokeWidth={2.2} />
+            <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-[#181816] text-white flex items-center justify-center shrink-0">
+              <Wheat className="w-3.5 h-3.5 sm:w-4 sm:h-4" strokeWidth={2.2} />
             </span>
-            <span className="font-display text-[19px] font-bold tracking-tight leading-none">
+            <span className="font-display text-[17px] sm:text-[19px] font-bold tracking-tight leading-none">
               Батон
             </span>
           </button>
@@ -113,7 +113,7 @@ export default function HeaderBar({
               type="button"
               onClick={() => onNavigate('earned')}
               aria-label={pillAriaLabel}
-              className={`min-h-[44px] px-3 rounded-full border text-[13px] font-bold tabular-nums whitespace-nowrap shrink-0 inline-flex items-center justify-center transition-colors duration-300 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95400] ${pillStyle} ${highlightRing}`}
+              className={`min-h-[40px] px-2.5 sm:px-3 rounded-full border text-[11.5px] sm:text-[13px] font-bold tabular-nums whitespace-nowrap shrink-0 inline-flex items-center justify-center transition-colors duration-300 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95400] ${pillStyle} ${highlightRing}`}
             >
               {pillLabel}
             </button>

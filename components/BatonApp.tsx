@@ -21,6 +21,7 @@ import {
 } from '@/components/BottomSheets';
 import {
   MEAL_SLOT_LABELS,
+  PANTRY_CATALOG_ITEMS,
   PAYWALL_ENABLED,
   STORE_MULTIPLIERS,
   VITAMIN_ITEMS,
@@ -630,7 +631,7 @@ export default function BatonApp() {
         { preservePlan: false, resetEarnedBaseline: true }
       );
     });
-    scheduleRegenToast('Список пересобран под новое число ртов');
+    scheduleRegenToast('Список пересобран под новое число людей');
   };
 
   const handleChildrenChange = (children: number) => {
@@ -1155,14 +1156,65 @@ export default function BatonApp() {
   };
 
   const handleTogglePantry = (name: string) => {
+    const template = PANTRY_CATALOG_ITEMS[name];
+    if (!template) return;
+
+    const currentlyInList = state.items.some(
+      (i) => i.id === template.id && !i.inHome
+    );
+
     setState((prev) => {
-      const exists = prev.pantryHome.includes(name);
-      const pantryHome = exists
-        ? prev.pantryHome.filter((x) => x !== name)
-        : [...prev.pantryHome, name];
-      return { ...prev, pantryHome };
+      const eff = getEffectiveEatersFactor(
+        prev.adults,
+        prev.children,
+        prev.portionSize
+      );
+      const prevTotal = getActiveBasketTotal(prev.items, prev.store, eff);
+      const existsInList = prev.items.some(
+        (i) => i.id === template.id && !i.inHome
+      );
+      const withoutItem = prev.items.filter((i) => i.id !== template.id);
+      const nextItems = existsInList
+        ? withoutItem
+        : [
+            ...withoutItem,
+            {
+              ...template,
+              checked: false,
+              inHome: false,
+              packsCount: 1,
+              swaps: [],
+            },
+          ];
+      const nextTotal = getActiveBasketTotal(nextItems, prev.store, eff);
+      const delta = nextTotal - prevTotal;
+
+      const pantryHome = existsInList
+        ? prev.pantryHome.includes(name)
+          ? prev.pantryHome
+          : [...prev.pantryHome, name]
+        : prev.pantryHome.filter((x) => x !== name);
+
+      return {
+        ...prev,
+        pantryHome,
+        items: nextItems,
+        earnedBaselineTotal:
+          prev.earnedBaselineTotal !== null
+            ? prev.earnedBaselineTotal + delta
+            : null,
+        earnedLastDepositSnapshot:
+          prev.earnedLastDepositSnapshot !== null
+            ? prev.earnedLastDepositSnapshot + delta
+            : null,
+      };
     });
-    showToast(`Обновили базу дома: ${name}`);
+
+    showToast(
+      currentlyInList
+        ? `Убрали из списка: ${name}`
+        : `Добавили в список: ${name}`
+    );
   };
 
   const handleToggleCheck = (id: string) => {
@@ -1334,10 +1386,22 @@ export default function BatonApp() {
               ).items
             : applyEconomyMode(rebuilt, prev.dietType, tagIds);
       }
+      const addedPantryItems = prev.items.filter(
+        (i) => i.id.startsWith('pantry-') && !i.inHome
+      );
+      const mergedItems =
+        addedPantryItems.length > 0
+          ? [
+              ...nextItems,
+              ...addedPantryItems.filter(
+                (p) => !nextItems.some((n) => n.id === p.id)
+              ),
+            ]
+          : nextItems;
       return {
         ...prev,
         daySlotDishes: nextPlan,
-        items: nextItems,
+        items: mergedItems,
         earnedLastActionReason: 'Замена блюда в меню',
       };
     });

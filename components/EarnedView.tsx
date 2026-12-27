@@ -110,20 +110,20 @@ export default function EarnedView({
         {/* Big balance figure */}
         <div className="rounded-2xl bg-[#F2FBF5] border border-[#BCE3C8] px-5 py-4 flex flex-wrap items-baseline justify-between gap-3">
           <span className="font-display text-[32px] sm:text-[38px] font-extrabold tracking-tight text-[#115C2C] leading-none tabular-nums">
-            Отложено: {formatRub(earnedBalance)}
+            Заработано: {formatRub(earnedBalance)}
           </span>
           {savingsNow > 0 && (
             <span className="text-[14px] font-bold text-[#157A3B] tabular-nums">
-              К отложению сейчас: {formatPlusRub(savingsNow)}
+              Новая экономия: {formatPlusRub(savingsNow)}
             </span>
           )}
         </div>
 
-        {/* Explanation block (truthful after deposit) */}
+        {/* Explanation block (truthful after saving) */}
         <div className="space-y-2.5 text-[15px] sm:text-[16px] leading-[1.55] text-[#2F2E2A]">
           {isDeposited && savingsNow === 0 ? (
             <p>
-              <strong className="text-[#181816]">Уже отложено в копилку: {formatRub(earnedBalance)}.</strong>{' '}
+              <strong className="text-[#181816]">Уже в копилке: {formatRub(earnedBalance)}.</strong>{' '}
               Новые действия по списку снова добавят сумму — например, если отметите «Есть дома», замените товар на более дешёвый или выберете магазин выгоднее.
             </p>
           ) : (
@@ -151,25 +151,25 @@ export default function EarnedView({
             {canDeposit ? (
               <>
                 <PiggyBank className="w-5 h-5 shrink-0" />
-                <span>Отложить текущую экономию: {formatPlusRub(savingsNow)}</span>
+                <span>Зафиксировать экономию: {formatPlusRub(savingsNow)}</span>
               </>
             ) : isDeposited && savingsNow === 0 ? (
               <>
                 <CheckCircle2 className="w-5 h-5 shrink-0 text-[#157A3B]" />
-                <span>Отложить текущую экономию: 0 ₽</span>
+                <span>Заработано сейчас: 0 ₽</span>
               </>
             ) : (
-              <span>Отложить текущую экономию</span>
+              <span>Зафиксировать экономию</span>
             )}
           </button>
 
           {!canDeposit && (
             <p className="text-[13px] text-center text-[#5F5C55]">
               {savingsNow < 0
-                ? 'Сейчас экономия отрицательная — отложенного нет'
+                ? 'Сейчас экономия отрицательная'
                 : isDeposited
-                  ? 'Текущая экономия уже отложена в копилку. Новые действия по списку снова добавят сумму.'
-                  : 'Сейчас экономия 0 ₽ — отложенного нет'}
+                  ? 'Текущая экономия уже учтена. Новые действия по списку снова добавят сумму.'
+                  : 'Сейчас экономия 0 ₽ — начните с замен или отметки «Есть дома»'}
             </p>
           )}
         </div>

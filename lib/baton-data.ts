@@ -350,6 +350,69 @@ export const PANTRY_OPTIONS: string[] = [
   'Чай',
 ];
 
+export const PANTRY_CATALOG_ITEMS: Record<string, Omit<ShoppingItem, 'checked' | 'inHome'>> = {
+  'Соль и перец': {
+    id: 'pantry-salt',
+    name: 'Соль и перец',
+    unit: '1 уп.',
+    dept: 'Крупы и бакалея',
+    price: 55,
+    usage: 'добавлено вручную из базового',
+    packCount: 1,
+    swaps: [],
+  },
+  'Раст. масло': {
+    id: 'pantry-oil',
+    name: 'Растительное масло',
+    unit: '1 л',
+    dept: 'Крупы и бакалея',
+    price: 119,
+    usage: 'добавлено вручную из базового',
+    packCount: 1,
+    swaps: [],
+  },
+  'Сахар': {
+    id: 'pantry-sugar',
+    name: 'Сахар',
+    unit: '1 кг',
+    dept: 'Крупы и бакалея',
+    price: 69,
+    usage: 'добавлено вручную из базового',
+    packCount: 1,
+    swaps: [],
+  },
+  'Мука': {
+    id: 'pantry-flour',
+    name: 'Мука пшеничная',
+    unit: '1 кг',
+    dept: 'Крупы и бакалея',
+    price: 65,
+    usage: 'добавлено вручную из базового',
+    packCount: 1,
+    swaps: [],
+  },
+  'Лавровый лист': {
+    id: 'pantry-bayleaf',
+    name: 'Лавровый лист',
+    unit: '1 уп.',
+    dept: 'Крупы и бакалея',
+    price: 29,
+    usage: 'добавлено вручную из базового',
+    packCount: 1,
+    swaps: [],
+  },
+  'Чай': {
+    id: 'pantry-tea',
+    name: 'Чай чёрный',
+    unit: '1 уп.',
+    dept: 'Крупы и бакалея',
+    price: 99,
+    usage: 'добавлено вручную из базового',
+    packCount: 1,
+    swaps: [],
+  },
+};
+
 export interface DietOption {
   value: DietType;
   title: string;
@@ -1843,14 +1906,25 @@ export function getPeopleCount(people: PeopleOption | number): number {
 export function formatMouths(count: number): string {
   const rounded = Math.round(count * 10) / 10;
   if (rounded % 1 !== 0) {
-    return `${rounded.toString().replace('.', ',')} рта`;
+    return `${rounded.toString().replace('.', ',')} человека`;
   }
   const n = Math.round(rounded);
   const mod10 = n % 10;
   const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return `${n} рот`;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} рта`;
-  return `${n} ртов`;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} человека`;
+  return `${n} человек`;
+}
+
+export function formatPeopleGenitive(count: number): string {
+  const rounded = Math.round(count * 10) / 10;
+  if (rounded % 1 !== 0) {
+    return `${rounded.toString().replace('.', ',')} человека`;
+  }
+  const n = Math.round(rounded);
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return `${n} человека`;
+  return `${n} человек`;
 }
 
 export function formatMouthsBreakdown(adults: number, children: number): string {
@@ -2076,13 +2150,13 @@ export function getBudgetInsight(
       perPerson,
       perDay,
       tone: 'red',
-      tier: 'Впроголодь (критично)',
-      desc: `По ~${formatRub(perDay)} в день на рот — без домашних запасов прожить тяжело.`,
+      tier: 'Скудно (критично)',
+      desc: `По ~${formatRub(perDay)} в день на человека — без домашних запасов прожить тяжело.`,
       verdictTitle:
         budget < minReference
           ? `В «${store}» не хватает до минимума (~${formatRub(minReference)})`
-          : 'Впроголодь — почти только батон и крупа',
-      verdictDesc: `На ${formatRub(budget)} для ${formatMouths(displayCount)} в «${store}» готовое меню выходит около ${formatRub(minReference)}. Проверьте, что уже есть дома (крупы, масло, соль), или смените сеть на дискаунтер.`,
+          : 'Скудно — почти только батон и крупа',
+      verdictDesc: `На ${formatRub(budget)} для ${formatPeopleGenitive(displayCount)} в «${store}» готовое меню выходит около ${formatRub(minReference)}. Проверьте, что уже есть дома (крупы, масло, соль), или смените сеть на дискаунтер.`,
       sampleTitle: `Примерный базовый минимум на ~${formatRub(exactMinSum)} (${formatMouths(displayCount)}, неделя):`,
       sampleBasket: rows.map((r) => ({ name: r.name, price: `~${formatRub(r.numPrice)}` })),
       sampleNote:
@@ -2135,16 +2209,16 @@ export function getBudgetInsight(
       perPerson,
       perDay,
       tone: 'red',
-      tier: 'Впроголодь',
-      desc: `По ~${formatRub(perDay)} в день на рот — бюджет вплотную к минимуму.`,
+      tier: 'Скудно',
+      desc: `По ~${formatRub(perDay)} в день на человека — бюджет вплотную к минимуму.`,
       verdictTitle: canActuallyFit
-        ? 'Впроголодь — жёсткий минимум'
+        ? 'Скудно — жёсткий минимум'
         : `В «${store}» на ${formatRub(budget)} не уложиться (нужно от ${formatRub(minNeeded)})`,
       verdictDesc: canActuallyFit
         ? isOneMouth
-          ? `На 1 рот за ${formatRub(budget)} неделю прожить реально, если выбрать самые дешёвые блюда в «${store}» (крупы, щи, голень) и готовить дома.`
-          : `На ${formatMouths(displayCount)} выйдет строго базовый набор: сытно за счёт круп и картофеля, почти без разнообразия.`
-        : `Реальная корзина рецептов на ${formatMouths(displayCount)} в «${store}» стоит ${formatRub(actualEstTotal ?? minNeeded)} (даже с автоподстройкой минимум ~${formatRub(minNeeded)}). Поднимите бюджет или отметьте продукты из дома.`,
+          ? `На 1 человека за ${formatRub(budget)} неделю прожить реально, если выбрать самые дешёвые блюда в «${store}» (крупы, щи, голень) и готовить дома.`
+          : `На ${formatPeopleGenitive(displayCount)} выйдет строго базовый набор: сытно за счёт круп и картофеля, почти без разнообразия.`
+        : `Реальная корзина рецептов на ${formatPeopleGenitive(displayCount)} в «${store}» стоит ${formatRub(actualEstTotal ?? minNeeded)} (даже с автоподстройкой минимум ~${formatRub(minNeeded)}). Поднимите бюджет или отметьте продукты из дома.`,
       sampleTitle: `Ориентир эконом-набора (~${formatRub(exactHungrySum)} в «${store}»):`,
       sampleBasket: rows.map((r) => ({ name: r.name, price: `~${formatRub(r.numPrice)}` })),
       sampleNote:
@@ -2161,7 +2235,7 @@ export function getBudgetInsight(
       perDay,
       tone: 'amber',
       tier: 'Не хватает до корзины',
-      desc: `По ~${formatRub(perDay)} в день на рот — для «${store}» и ${formatMouths(displayCount)} этого маловато.`,
+      desc: `По ~${formatRub(perDay)} в день на человека — для «${store}» и ${formatPeopleGenitive(displayCount)} этого маловато.`,
       verdictTitle: `В «${store}» корзина сейчас минимум ~${formatRub(actualMinTotal)}`,
       verdictDesc: `По вашим параметрам базовый набор в «${store}» выходит около ${formatRub(actualEstTotal ?? actualMinTotal)}, а после автоподстройки — ${formatRub(actualMinTotal)}. Поднимите бюджет или отметьте, что есть дома.`,
       sampleTitle: 'Как можно уложиться в сумму:',
@@ -2180,7 +2254,7 @@ export function getBudgetInsight(
       perDay,
       tone: 'amber',
       tier: 'Очень экономно',
-      desc: `По ~${formatRub(perDay)} в день на рот — крупы, сезонные овощи, курица и яйца.`,
+      desc: `По ~${formatRub(perDay)} в день на человека — крупы, сезонные овощи, курица и яйца.`,
       verdictTitle: overStandard
         ? `Впритык в «${store}» — поможет автоподстройка`
         : 'Очень экономно — голодными не останетесь',
@@ -2204,7 +2278,7 @@ export function getBudgetInsight(
       perDay,
       tone: 'green',
       tier: 'Скромно, но сытно',
-      desc: `По ~${formatRub(perDay)} в день на рот — мясо или курица, рыба, свежие овощи и яйца.`,
+      desc: `По ~${formatRub(perDay)} в день на человека — мясо или курица, рыба, свежие овощи и яйца.`,
       verdictTitle: 'Хороший рабочий бюджет',
       verdictDesc:
         'Хватит на сытные домашние завтраки, обеды с собой и ужины без жёсткой экономии. Не забудьте добавить витаминов — орехи, ягоды, фрукты и сезонную зелень.',
@@ -2224,7 +2298,7 @@ export function getBudgetInsight(
       perDay,
       tone: 'green',
       tier: 'Баланс',
-      desc: `По ~${formatRub(perDay)} в день на рот — разнообразное меню, молочное, сыр и фрукты.`,
+      desc: `По ~${formatRub(perDay)} в день на человека — разнообразное меню, молочное, сыр и фрукты.`,
       verdictTitle: 'Комфортный бюджет',
       verdictDesc:
         'Можно спокойно питаться без чувства экономии и собирать контейнеры с собой. Не забудьте добавить витаминов — орехи, ягоды, фрукты и цитрусы.',
@@ -2243,7 +2317,7 @@ export function getBudgetInsight(
     perDay,
     tone: 'green',
     tier: 'Комфортно с запасом',
-    desc: `По ~${formatRub(perDay)} в день на рот — хватит и на вкусные ужины, и на витамины.`,
+    desc: `По ~${formatRub(perDay)} в день на человека — хватит и на вкусные ужины, красную рыбу с омега-3 и витамины.`,
     verdictTitle: 'Отличный бюджет с запасом',
     verdictDesc:
       'Хватит на всё меню, качественное мясо и рыбу, свежие салаты и полезные перекусы — не забудьте добавить витаминов: орехи, ягоды, фрукты и цитрусы.',
