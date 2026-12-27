@@ -21,10 +21,12 @@ import {
   formatMouths,
   formatMouthsBreakdown,
   formatPreferencesSummary,
+  formatRub,
   getCookScheduleLabel,
   getDishBasketMatch,
   getEffectiveEatersFactor,
   getEffectiveMenuDays,
+  getItemPriceForStore,
   getOrderedMealSlots,
   type DietType,
   type EquipmentId,
@@ -131,6 +133,16 @@ export default function MenuView({
   const orderedSlots = getOrderedMealSlots(mealSlots);
   const displayMouths = adults + childrenCount * 0.5;
   const effectiveEaters = getEffectiveEatersFactor(adults, childrenCount, portionSize);
+  const dailyCostPerPerson = useMemo(() => {
+    const active = items.filter((i) => !i.inHome);
+    const remaining = active.filter((i) => !i.checked);
+    const pool = remaining.length > 0 ? remaining : active;
+    const total = pool.reduce(
+      (sum, i) => sum + getItemPriceForStore(i, store, effectiveEaters),
+      0
+    );
+    return Math.round(total / Math.max(0.5, displayMouths * 7));
+  }, [displayMouths, effectiveEaters, items, store]);
   const prefsSummary = formatPreferencesSummary(
     dietType,
     hasRestrictions,
@@ -260,8 +272,8 @@ export default function MenuView({
       <div className="bg-white rounded-3xl p-4 sm:p-5 border border-[#E4DFD4] grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
         <div className="md:col-span-6 space-y-2.5">
           <div className="flex items-baseline justify-between gap-2">
-            <span className="text-[13px] font-bold text-[#181816]">
-              Примерно в день на 1 человека
+            <span className="text-[13px] font-bold text-[#181816] tabular-nums">
+              ≈{formatRub(dailyCostPerPerson)} / день на 1 человека
             </span>
             <span className="text-[12px] font-medium text-[#5F5C55] tabular-nums">
               {orderedSlots.length * 7} из {orderedSlots.length * 7} приёмов · {nutrition.totalWeeklyPortions} порц. на {formatMouths(displayMouths)}

@@ -35,12 +35,19 @@ export default function HeaderBar({
   const isStart = view === 'start';
   const isSetup = view === 'setup';
   const showSavingsPill =
-    view === 'list' || view === 'menu' || view === 'now' || view === 'earned';
+    view === 'ready' ||
+    view === 'list' ||
+    view === 'menu' ||
+    view === 'now' ||
+    view === 'earned';
 
   const prevPillKeyRef = useRef<string | null>(null);
   const [highlighted, setHighlighted] = useState(false);
 
-  const pillKey = `${savingsNow}:${isDeposited ? 1 : 0}`;
+  // Never show negative amounts in the header pill
+  const safeCurrentSavings = savingsNow > 0 ? savingsNow : 0;
+  const pillKey = `${safeCurrentSavings}:${earnedBalance}:${isDeposited ? 1 : 0}`;
+
   useEffect(() => {
     if (!showSavingsPill) {
       prevPillKeyRef.current = pillKey;
@@ -59,35 +66,25 @@ export default function HeaderBar({
   }, [pillKey, showSavingsPill]);
 
   const pillLabel =
-    savingsNow > 0
-      ? `Заработано ${formatPlusRub(savingsNow)}`
-      : savingsNow === 0 && earnedBalance > 0
-        ? `Заработано ${formatRub(earnedBalance)}`
-        : savingsNow === 0
-          ? 'Заработано 0 ₽'
-          : `−${formatRub(Math.abs(savingsNow))}`;
+    safeCurrentSavings > 0
+      ? formatPlusRub(safeCurrentSavings)
+      : earnedBalance > 0
+        ? 'Отложено ✓'
+        : '0 ₽';
 
   const pillAriaLabel =
-    savingsNow > 0
-      ? `Заработано сейчас: плюс ${Math.round(savingsNow)} ${pluralizeRubles(savingsNow)}. Нажмите, чтобы открыть копилку`
-      : savingsNow === 0 && earnedBalance > 0
-        ? `Заработано всего: ${Math.round(earnedBalance)} ${pluralizeRubles(earnedBalance)}. Нажмите, чтобы открыть копилку`
-        : savingsNow === 0
-          ? 'Заработано: 0 рублей. Нажмите, чтобы открыть копилку'
-          : `Экономия сейчас: минус ${Math.abs(Math.round(savingsNow))} ${pluralizeRubles(savingsNow)}. Нажмите, чтобы открыть копилку`;
+    safeCurrentSavings > 0
+      ? `Экономия сейчас: плюс ${Math.round(safeCurrentSavings)} ${pluralizeRubles(safeCurrentSavings)}. Нажмите, чтобы открыть копилку`
+      : earnedBalance > 0
+        ? `В копилке отложено ${Math.round(earnedBalance)} ${pluralizeRubles(earnedBalance)}. Нажмите, чтобы открыть копилку`
+        : 'Экономия сейчас: 0 рублей. Нажмите, чтобы открыть копилку';
 
   const pillStyle =
-    savingsNow > 0 || (savingsNow === 0 && (isDeposited || earnedBalance > 0))
+    safeCurrentSavings > 0 || earnedBalance > 0
       ? 'bg-[#E6F5EB] border-[#9ED6B1] text-[#115C2C] hover:bg-[#D8F0DF]'
-      : savingsNow < 0
-        ? 'bg-[#FFF0E5] border-[#F5CBA7] text-[#B64600] hover:bg-[#FFE3CE]'
-        : 'bg-[#EAE5DA] border-[#D5CFC2] text-[#5F5C55] hover:bg-[#E1DBD0]';
+      : 'bg-[#EAE5DA] border-[#D5CFC2] text-[#5F5C55] hover:bg-[#E1DBD0]';
 
-  const highlightRing = highlighted
-    ? savingsNow < 0
-      ? 'ring-2 ring-[#D95400]/45'
-      : 'ring-2 ring-[#157A3B]/45'
-    : '';
+  const highlightRing = highlighted ? 'ring-2 ring-[#157A3B]/45' : '';
 
   return (
     <header className="sticky top-0 z-30 h-14 bg-[#F6F4EF]/95 backdrop-blur-md border-b border-[#E4DFD4]">
@@ -113,7 +110,7 @@ export default function HeaderBar({
               type="button"
               onClick={() => onNavigate('earned')}
               aria-label={pillAriaLabel}
-              className={`min-h-[40px] px-2.5 sm:px-3 rounded-full border text-[11.5px] sm:text-[13px] font-bold tabular-nums whitespace-nowrap shrink-0 inline-flex items-center justify-center transition-colors duration-300 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95400] ${pillStyle} ${highlightRing}`}
+              className={`min-h-[44px] px-3 sm:px-3.5 rounded-full border text-[13px] font-bold tabular-nums whitespace-nowrap shrink-0 inline-flex items-center justify-center transition-colors duration-300 motion-reduce:transition-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95400] ${pillStyle} ${highlightRing}`}
             >
               {pillLabel}
             </button>
@@ -127,7 +124,9 @@ export default function HeaderBar({
         >
           {NAV_ITEMS.map((item) => {
             const active =
-              view === item.id || (item.id === 'setup' && view === 'start');
+              view === item.id ||
+              (item.id === 'setup' && view === 'start') ||
+              (item.id === 'list' && view === 'ready');
             const isEarnedTab = item.id === 'earned';
             return (
               <button

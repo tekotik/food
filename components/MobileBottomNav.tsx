@@ -22,7 +22,7 @@ export default function MobileBottomNav({
   earnedBalance,
   onNavigate,
 }: MobileBottomNavProps) {
-  if (view === 'start' || view === 'setup') return null;
+  if (view === 'start' || view === 'setup' || view === 'ready') return null;
 
   const tabs: { id: AppView; label: string; icon: typeof ShoppingBasket }[] = [
     { id: 'list', label: 'Список', icon: ShoppingBasket },

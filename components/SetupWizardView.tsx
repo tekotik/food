@@ -109,7 +109,7 @@ interface SetupWizardViewProps {
     plan: Record<string, Partial<Record<MealSlot, string>>>
   ) => void;
   onOpenCustomBudget: () => void;
-  onFinishSetup: (targetView?: 'list' | 'menu' | 'now' | 'earned') => void;
+  onFinishSetup: (targetView?: 'ready' | 'list' | 'menu' | 'now' | 'earned') => void;
 }
 
 const ADULT_OPTIONS = [1, 2, 3, 4, 5, 6];
@@ -119,19 +119,6 @@ const REPEAT_DAY_OPTIONS: { value: RepeatDaysOption; label: string }[] = [
   { value: 2, label: '2 дня' },
   { value: 3, label: '3 дня' },
 ];
-
-function getBudgetPresetsForMouths(effectiveMouths: number): number[] {
-  const key = Math.min(6, Math.max(1, Math.round(effectiveMouths)));
-  const map: Record<number, number[]> = {
-    1: [1200, 1800, 2500, 3500, 5000, 7500],
-    2: [2200, 3200, 4500, 6500, 9000, 12500],
-    3: [3200, 4500, 6500, 9000, 12500, 17500],
-    4: [4200, 6000, 8500, 12000, 16500, 22000],
-    5: [5200, 7500, 10500, 14500, 20000, 26000],
-    6: [6200, 9000, 12500, 17500, 24000, 30000],
-  };
-  return map[key] || map[2];
-}
 
 const MEAL_SLOT_OPTIONS: { value: MealSlot; title: string; subtitle: string }[] = [
   { value: 'breakfast', title: 'Завтрак', subtitle: 'каши, яйца, бутерброды' },
@@ -202,6 +189,7 @@ export default function SetupWizardView({
   const [customInput, setCustomInput] = useState('');
   const [equipmentTouched, setEquipmentTouched] = useState(false);
   const [equipmentWarning, setEquipmentWarning] = useState<string | null>(null);
+  const [mealSlotWarning, setMealSlotWarning] = useState<string | null>(null);
   const autoAdvanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mealSlotsCountRef = useRef(mealSlots.length);
 
@@ -297,8 +285,6 @@ export default function SetupWizardView({
     actualEstTotal: planEst.standardTotal,
     displayMouths,
   });
-
-  const presets = getBudgetPresetsForMouths(effectiveEaters);
 
   const handleSubmitCustomExclusion = (e: React.FormEvent) => {
     e.preventDefault();
@@ -565,14 +551,16 @@ export default function SetupWizardView({
                           onStoreChange(st);
                           scheduleAutoAdvance(2);
                         }}
-                        className={`min-h-[52px] px-3 py-2 rounded-2xl border-2 text-[14px] sm:text-[15px] font-semibold text-left flex items-center gap-2 transition active:scale-[0.98] cursor-pointer ${
+                        className={`min-h-[54px] px-3 py-2 rounded-2xl border-2 text-[14px] sm:text-[15px] font-semibold text-left flex items-center gap-2 transition active:scale-[0.98] cursor-pointer ${
                           active
                             ? 'border-[#D95400] bg-[#FFF0E5] text-[#B64600] ring-2 ring-[#D95400]/25'
                             : 'border-[#E4DFD4] bg-white text-[#181816] hover:border-[#CFC8B8]'
                         }`}
                       >
-                        <StoreBadge store={st} size="sm" />
-                        <span className="leading-tight break-words min-w-0">{st}</span>
+                        <span className="shrink-0">
+                          <StoreBadge store={st} size="sm" />
+                        </span>
+                        <span className="min-w-0 flex-1 leading-tight break-words">{st}</span>
                       </button>
                     );
                   })}
@@ -615,7 +603,10 @@ export default function SetupWizardView({
                         onClick={() => {
                           if (mealSlots.length <= 1 && active) {
                             clearAutoAdvance();
+                            setMealSlotWarning('Оставьте хотя бы один приём пищи в день');
+                            return;
                           }
+                          setMealSlotWarning(null);
                           onToggleMealSlot(opt.value);
                         }}
                         aria-pressed={active}
@@ -651,13 +642,13 @@ export default function SetupWizardView({
                   })}
                 </div>
 
-                {mealSlots.length === 0 && (
+                {(mealSlots.length === 0 || mealSlotWarning) && (
                   <div
                     role="alert"
                     className="rounded-xl bg-[#FDF0EE] border border-[#F0BFB8] px-3.5 py-2.5 flex items-center gap-2 text-[13px] font-semibold text-[#B42318]"
                   >
                     <AlertCircle className="w-4 h-4 shrink-0" />
-                    <span>Оставьте хотя бы один приём пищи в день</span>
+                    <span>{mealSlotWarning || 'Оставьте хотя бы один приём пищи в день'}</span>
                   </div>
                 )}
               </div>
@@ -964,27 +955,6 @@ export default function SetupWizardView({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-2">
-                  {presets.map((p) => {
-                    const active = budget === p;
-                    return (
-                      <button
-                        key={p}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => onBudgetChange(p)}
-                        className={`min-h-[46px] px-2 rounded-2xl border-2 text-[14px] font-semibold tabular-nums whitespace-nowrap transition active:scale-[0.98] cursor-pointer ${
-                          active
-                            ? 'border-[#D95400] bg-[#FFF0E5] text-[#B64600]'
-                            : 'border-[#E4DFD4] bg-white text-[#181816] hover:border-[#CFC8B8]'
-                        }`}
-                      >
-                        {formatRub(p)}
-                      </button>
-                    );
-                  })}
-                </div>
-
                 {/* Live estimate summary with FIX-03.1 explicit warning + quick actions */}
                 {(() => {
                   const isOverBudget = budget < low;
@@ -1162,45 +1132,86 @@ export default function SetupWizardView({
                       </p>
                     )}
                   </div>
+
+                  {/* Nutrients coverage block */}
+                  <div className="pt-3 border-t border-black/10 space-y-1">
+                    <div className="flex items-center gap-1.5 text-[13px] font-bold leading-snug">
+                      {insight.nutrientsStatus === 'partial' ? (
+                        <AlertCircle className="w-4 h-4 shrink-0 text-[#B42318]" />
+                      ) : (
+                        <CheckCircle2
+                          className={`w-4 h-4 shrink-0 ${
+                            insight.nutrientsStatus === 'good'
+                              ? 'text-[#A35700]'
+                              : 'text-[#157A3B]'
+                          }`}
+                        />
+                      )}
+                      <span>{insight.nutrientsTitle}</span>
+                    </div>
+                    <p className="text-[12.5px] opacity-90 leading-snug">
+                      {insight.nutrientsText}
+                    </p>
+                  </div>
                 </div>
 
-                {/* Extra vitamins card */}
-                {vitaminInfo.available && (
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={includeVitamins}
-                    onClick={onVitaminsToggle}
-                    className={`w-full p-4 rounded-2xl border-2 text-left flex items-center justify-between gap-3 transition active:scale-[0.99] cursor-pointer ${
-                      includeVitamins
-                        ? 'border-[#157A3B] bg-[#E6F5EB]'
-                        : 'border-[#D8E7DC] bg-[#F5FBF6] hover:border-[#157A3B]'
-                    }`}
-                  >
-                    <div className="flex items-start gap-3 min-w-0">
-                      <Apple className="w-5 h-5 text-[#157A3B] shrink-0 mt-0.5" />
-                      <div className="min-w-0">
-                        <div className="text-[14px] font-semibold text-[#115C2C] leading-snug">
-                          Остаётся ~{formatRub(vitaminInfo.amount)} на витамины
+                {/* Extra vitamins card (shown ONLY when budget is sufficient) */}
+                {vitaminInfo.available &&
+                  (() => {
+                    const blocked = new Set(hasRestrictions ? excludedTags : []);
+                    const vitItems: string[] = [];
+                    if (!blocked.has('honey')) vitItems.push('мёд');
+                    if (!blocked.has('nuts') && !blocked.has('peanuts')) vitItems.push('орехи');
+                    vitItems.push('ягоды', 'фрукты');
+                    if (!blocked.has('citrus')) vitItems.push('цитрусы');
+                    const vitList =
+                      vitItems.length > 1
+                        ? `${vitItems.slice(0, -1).join(', ')} и ${vitItems[vitItems.length - 1]}`
+                        : vitItems[0];
+                    const headlineParts: string[] = [];
+                    if (!blocked.has('honey')) headlineParts.push('мёд');
+                    if (!blocked.has('nuts') && !blocked.has('peanuts')) headlineParts.push('орехи');
+                    const titleSuffix =
+                      headlineParts.length > 0
+                        ? `на ${headlineParts.join(', ')} и витамины`
+                        : 'на витамины';
+                    return (
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={includeVitamins}
+                        onClick={onVitaminsToggle}
+                        className={`w-full p-4 rounded-2xl border-2 text-left flex items-center justify-between gap-3 transition active:scale-[0.99] cursor-pointer ${
+                          includeVitamins
+                            ? 'border-[#157A3B] bg-[#E6F5EB]'
+                            : 'border-[#D8E7DC] bg-[#F5FBF6] hover:border-[#157A3B]'
+                        }`}
+                      >
+                        <div className="flex items-start gap-3 min-w-0">
+                          <Apple className="w-5 h-5 text-[#157A3B] shrink-0 mt-0.5" />
+                          <div className="min-w-0">
+                            <div className="text-[14px] font-semibold text-[#115C2C] leading-snug">
+                              Бюджета хватает — остаётся ~{formatRub(vitaminInfo.amount)} {titleSuffix}
+                            </div>
+                            <div className="text-[13px] text-[#285E3B] leading-snug mt-0.5">
+                              {includeVitamins
+                                ? `Добавили в список: ${vitList}`
+                                : `Не забудьте включить: ${vitList}`}
+                            </div>
+                          </div>
                         </div>
-                        <div className="text-[13px] text-[#285E3B] leading-snug mt-0.5">
-                          {includeVitamins
-                            ? 'Добавили в список фрукты, ягоды, орехи и цитрусы'
-                            : 'Добавить в список орехи, ягоды, фрукты и лимоны'}
-                        </div>
-                      </div>
-                    </div>
-                    <span
-                      className={`w-12 h-7 rounded-full p-1 transition-colors flex items-center shrink-0 ${
-                        includeVitamins
-                          ? 'bg-[#157A3B] justify-end'
-                          : 'bg-[#BFD4C5] justify-start'
-                      }`}
-                    >
-                      <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
-                    </span>
-                  </button>
-                )}
+                        <span
+                          className={`w-12 h-7 rounded-full p-1 transition-colors flex items-center shrink-0 ${
+                            includeVitamins
+                              ? 'bg-[#157A3B] justify-end'
+                              : 'bg-[#BFD4C5] justify-start'
+                          }`}
+                        >
+                          <span className="w-5 h-5 rounded-full bg-white shadow-sm block" />
+                        </span>
+                      </button>
+                    );
+                  })()}
               </div>
             </motion.div>
           )}
@@ -1642,7 +1653,7 @@ export default function SetupWizardView({
                 onSwipeStateChange={onSwipeStateChange}
                 onSwipePrefsChange={onSwipePrefsChange}
                 onOpenMenu={() => onFinishSetup('menu')}
-                onOpenList={() => onFinishSetup('list')}
+                onOpenList={() => onFinishSetup('ready')}
                 onOpenNow={() => onFinishSetup('now')}
                 onOpenEarned={() => onFinishSetup('earned')}
               />
@@ -1736,10 +1747,10 @@ export default function SetupWizardView({
               </button>
               <button
                 type="button"
-                onClick={() => onFinishSetup('list')}
+                onClick={() => onFinishSetup('ready')}
                 className="flex-1 min-h-[58px] px-5 rounded-2xl bg-[#C44800] hover:bg-[#A63D00] text-white text-[17px] font-bold flex items-center justify-center gap-2 shadow-[0_8px_20px_rgba(196,72,0,0.25)] transition active:scale-[0.99] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#181816]"
               >
-                <span>Список и меню</span>
+                <span>Готово</span>
                 <ArrowRight className="w-5 h-5" />
               </button>
             </>

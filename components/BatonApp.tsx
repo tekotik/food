@@ -9,6 +9,7 @@ import StartView from '@/components/StartView';
 import SetupWizardView from '@/components/SetupWizardView';
 import { type SwipeHistoryEntry } from '@/components/MealSwipeStep';
 import ShoppingListView from '@/components/ShoppingListView';
+import ReadyPlanView from '@/components/ReadyPlanView';
 import MenuView from '@/components/MenuView';
 import NowRecipeView from '@/components/NowRecipeView';
 import EarnedView from '@/components/EarnedView';
@@ -22,6 +23,7 @@ import {
 import {
   MEAL_SLOT_LABELS,
   PANTRY_CATALOG_ITEMS,
+  PANTRY_OPTIONS,
   PAYWALL_ENABLED,
   STORE_MULTIPLIERS,
   VITAMIN_ITEMS,
@@ -108,6 +110,35 @@ function isPlanCompleteAndValid(state: BatonState): boolean {
         : false;
     })
   );
+}
+
+/** Keeps basket strictly synced with base pantry toggles: items NOT in pantryHome are added (and kept across regenerations); items IN pantryHome are removed. */
+function syncPantryItems(
+  items: BatonState['items'],
+  pantryHome: string[]
+): BatonState['items'] {
+  const nonPantry = items.filter((i) => !i.id.startsWith('pantry-'));
+  const prevPantryById = new Map(
+    items.filter((i) => i.id.startsWith('pantry-')).map((i) => [i.id, i])
+  );
+  const missingPantry = PANTRY_OPTIONS.filter((name) => !pantryHome.includes(name))
+    .map((name) => {
+      const tpl = PANTRY_CATALOG_ITEMS[name];
+      if (!tpl) return null;
+      const existing = prevPantryById.get(tpl.id);
+      return existing
+        ? { ...existing, inHome: false }
+        : {
+            ...tpl,
+            checked: false,
+            inHome: false,
+            packsCount: 1,
+            swaps: [],
+          };
+    })
+    .filter((x): x is NonNullable<typeof x> => x !== null);
+
+  return [...nonPantry, ...missingPantry];
 }
 
 function syncPlanAndItemsForPrefs(
@@ -254,8 +285,11 @@ function syncPlanAndItemsForPrefs(
     }
   }
 
+  // Keep missing base pantry items synced across every regeneration
+  const pantrySyncedItems = syncPantryItems(finalItems, next.pantryHome);
+
   const nextBasketTotal = getActiveBasketTotal(
-    finalItems,
+    pantrySyncedItems,
     next.store,
     effectiveEaters
   );
@@ -264,7 +298,7 @@ function syncPlanAndItemsForPrefs(
     ...next,
     likedDishIds: safeLikedIds,
     daySlotDishes: nextPlan,
-    items: finalItems,
+    items: pantrySyncedItems,
     earnedBaselineTotal: shouldResetBaseline
       ? nextBasketTotal
       : (next.earnedBaselineTotal ?? nextBasketTotal),
@@ -444,6 +478,12 @@ export default function BatonApp() {
                   typeof parsed.earnedLastActionReason === 'string'
                     ? parsed.earnedLastActionReason
                     : prev.earnedLastActionReason,
+                view:
+                  parsed.hasCompletedSetup &&
+                  parsed.daySlotDishes &&
+                  Object.keys(parsed.daySlotDishes).length > 0
+                    ? 'ready'
+                    : prev.view,
               };
             });
             if (parsed.hasCompletedSetup) {
@@ -515,6 +555,9 @@ export default function BatonApp() {
             prev.view === 'now' ||
             prev.view === 'earned'
           ) {
+            return { ...prev, view: prev.hasCompletedSetup ? 'ready' : 'setup' };
+          }
+          if (prev.view === 'ready') {
             return { ...prev, view: 'setup' };
           }
           if (prev.view === 'setup') {
@@ -689,7 +732,6 @@ export default function BatonApp() {
 
     if (predictedNext.length === 0) {
       showToast('Оставьте хотя бы один приём пищи в день');
-      setState((prev) => ({ ...prev, mealSlots: [] }));
       return;
     }
 
@@ -700,7 +742,7 @@ export default function BatonApp() {
         ? prev.mealSlots.filter((s) => s !== slot)
         : [...prev.mealSlots, slot];
       if (nextSlots.length === 0) {
-        return { ...prev, mealSlots: [] };
+        return prev;
       }
       return syncPlanAndItemsForPrefs(prev, {
         mealSlots: nextSlots,
@@ -720,14 +762,31 @@ export default function BatonApp() {
   const handleStoreChange = (store: StoreName) => {
     if (state.store === store) return;
     const isComparisonView =
+      state.view === 'ready' ||
       state.view === 'list' ||
       state.view === 'menu' ||
       state.view === 'now' ||
       state.view === 'earned';
 
+    let priceDiff = 0;
+    let keptBalance = state.earnedBalance;
+
+    if (isComparisonView) {
+      const eff = getEffectiveEatersFactor(
+        state.adults,
+        state.children,
+        state.portionSize
+      );
+      const oldTotal = getActiveBasketTotal(state.items, state.store, eff);
+      const newTotal = getActiveBasketTotal(state.items, store, eff);
+      priceDiff = newTotal - oldTotal;
+    }
+
     setState((prev) => {
       if (prev.store === store) return prev;
+      keptBalance = prev.earnedBalance;
       if (
+        prev.view === 'ready' ||
         prev.view === 'list' ||
         prev.view === 'menu' ||
         prev.view === 'now' ||
@@ -745,11 +804,20 @@ export default function BatonApp() {
         { preservePlan: false, resetEarnedBaseline: true }
       );
     });
-    showToast(
-      isComparisonView
-        ? `Цены пересчитаны под «${store}»`
-        : `Список пересобран под магазин «${store}»`
-    );
+
+    if (!isComparisonView) {
+      showToast(`Список пересобран под магазин «${store}»`);
+    } else if (priceDiff > 0) {
+      showToast(
+        keptBalance > 0
+          ? `В «${store}» список дороже на ${formatRub(priceDiff)}. Отложенные ${formatRub(keptBalance)} не меняются`
+          : `В «${store}» список дороже на ${formatRub(priceDiff)}`
+      );
+    } else if (priceDiff < 0) {
+      showToast(`В «${store}» список дешевле на ${formatRub(-priceDiff)}`);
+    } else {
+      showToast(`Цены пересчитаны под «${store}»`);
+    }
   };
 
   const handleBudgetChange = (budget: number) => {
@@ -988,7 +1056,7 @@ export default function BatonApp() {
     []
   );
 
-  const handleFinishSetup = (targetView: 'list' | 'menu' | 'now' | 'earned' = 'list') => {
+  const handleFinishSetup = (targetView: 'ready' | 'list' | 'menu' | 'now' | 'earned' = 'ready') => {
     setState((prev) => {
       const safeSlots =
         prev.mealSlots.length > 0 ? prev.mealSlots : (['breakfast', 'lunch', 'dinner'] as MealSlot[]);
@@ -1035,14 +1103,15 @@ export default function BatonApp() {
                 ).items
               : applyEconomyMode(rebuilt, prev.dietType, tagIds);
         }
+        const withPantry = syncPantryItems(syncedItems, prev.pantryHome);
         const currentTotal = getActiveBasketTotal(
-          syncedItems,
+          withPantry,
           prev.store,
           effectiveEaters
         );
         return {
           ...candidateState,
-          items: syncedItems,
+          items: withPantry,
           hasCompletedSetup: true,
           view: targetView,
           earnedBaselineTotal: currentTotal,
@@ -1072,15 +1141,16 @@ export default function BatonApp() {
         autoAdjustEconomy: prev.autoAdjustEconomy,
       });
 
+      const withPantry = syncPantryItems(result.items, prev.pantryHome);
       const startingTotal = getActiveBasketTotal(
-        result.items,
+        withPantry,
         prev.store,
         effectiveEaters
       );
 
       return {
         ...candidateState,
-        items: result.items,
+        items: withPantry,
         daySlotDishes: result.plan,
         hasCompletedSetup: true,
         view: targetView,
@@ -1092,13 +1162,15 @@ export default function BatonApp() {
     pushHistoryEntry(targetView, wizardStep);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     showToast(
-      targetView === 'menu'
-        ? 'Меню на 7 дней собрано — все приёмы пищи заполнены'
-        : targetView === 'now'
-          ? 'Рецепт на сегодня готов'
-          : targetView === 'earned'
-            ? 'Открыта копилка экономии'
-            : `Список пересобран под бюджет ${formatRub(state.budget)}`
+      targetView === 'ready'
+        ? 'Ваш план и список покупок готовы'
+        : targetView === 'menu'
+          ? 'Меню на 7 дней собрано — все приёмы пищи заполнены'
+          : targetView === 'now'
+            ? 'Рецепт на сегодня готов'
+            : targetView === 'earned'
+              ? 'Открыта копилка экономии'
+              : `Список пересобран под бюджет ${formatRub(state.budget)}`
     );
   };
 
@@ -1136,15 +1208,18 @@ export default function BatonApp() {
             : applyEconomyMode(restored, prev.dietType, tagIds);
       }
 
-      const bonus = Math.max(0, sumBasket(restored) - sumBasket(nextItems));
+      const prevTotal = sumBasket(prev.items);
+      const nextTotal = sumBasket(nextItems);
+      const savedOn = Math.max(0, sumBasket(restored) - nextTotal);
+      const costUpOff = Math.max(0, nextTotal - prevTotal);
       showToast(
         next
-          ? bonus > 0
-            ? `Автоподстройка включена — экономия ${formatPlusRub(bonus)} по списку`
+          ? savedOn > 0
+            ? `Автоподстройка включена — экономия ${formatPlusRub(savedOn)} по списку`
             : 'Автоподстройка включена'
-          : prev.dietType === 'omnivore'
-            ? 'Вернули стандартный набор продуктов'
-            : `Вернули стандартный набор (${getDietLabel(prev.dietType).toLowerCase()})`
+          : costUpOff > 0
+            ? `Автоподстройка выключена: список +${formatRub(costUpOff)}`
+            : 'Автоподстройка выключена'
       );
       return {
         ...prev,
@@ -1159,9 +1234,7 @@ export default function BatonApp() {
     const template = PANTRY_CATALOG_ITEMS[name];
     if (!template) return;
 
-    const currentlyInList = state.items.some(
-      (i) => i.id === template.id && !i.inHome
-    );
+    const currentlyHome = state.pantryHome.includes(name);
 
     setState((prev) => {
       const eff = getEffectiveEatersFactor(
@@ -1170,34 +1243,17 @@ export default function BatonApp() {
         prev.portionSize
       );
       const prevTotal = getActiveBasketTotal(prev.items, prev.store, eff);
-      const existsInList = prev.items.some(
-        (i) => i.id === template.id && !i.inHome
-      );
-      const withoutItem = prev.items.filter((i) => i.id !== template.id);
-      const nextItems = existsInList
-        ? withoutItem
-        : [
-            ...withoutItem,
-            {
-              ...template,
-              checked: false,
-              inHome: false,
-              packsCount: 1,
-              swaps: [],
-            },
-          ];
+      const isHomeNow = prev.pantryHome.includes(name);
+      const nextPantryHome = isHomeNow
+        ? prev.pantryHome.filter((x) => x !== name)
+        : [...prev.pantryHome, name];
+      const nextItems = syncPantryItems(prev.items, nextPantryHome);
       const nextTotal = getActiveBasketTotal(nextItems, prev.store, eff);
       const delta = nextTotal - prevTotal;
 
-      const pantryHome = existsInList
-        ? prev.pantryHome.includes(name)
-          ? prev.pantryHome
-          : [...prev.pantryHome, name]
-        : prev.pantryHome.filter((x) => x !== name);
-
       return {
         ...prev,
-        pantryHome,
+        pantryHome: nextPantryHome,
         items: nextItems,
         earnedBaselineTotal:
           prev.earnedBaselineTotal !== null
@@ -1211,9 +1267,9 @@ export default function BatonApp() {
     });
 
     showToast(
-      currentlyInList
-        ? `Убрали из списка: ${name}`
-        : `Добавили в список: ${name}`
+      currentlyHome
+        ? `Добавили в корзину: ${name}`
+        : `Отмечено «Дома»: ${name}`
     );
   };
 
@@ -1386,18 +1442,7 @@ export default function BatonApp() {
               ).items
             : applyEconomyMode(rebuilt, prev.dietType, tagIds);
       }
-      const addedPantryItems = prev.items.filter(
-        (i) => i.id.startsWith('pantry-') && !i.inHome
-      );
-      const mergedItems =
-        addedPantryItems.length > 0
-          ? [
-              ...nextItems,
-              ...addedPantryItems.filter(
-                (p) => !nextItems.some((n) => n.id === p.id)
-              ),
-            ]
-          : nextItems;
+      const mergedItems = syncPantryItems(nextItems, prev.pantryHome);
       return {
         ...prev,
         daySlotDishes: nextPlan,
@@ -1643,6 +1688,22 @@ export default function BatonApp() {
               />
             )}
 
+            {state.view === 'ready' && (
+              <ReadyPlanView
+                store={state.store}
+                budget={state.budget}
+                adults={state.adults}
+                childrenCount={state.children}
+                portionSize={state.portionSize}
+                cookDays={state.cookDays}
+                items={state.items}
+                savingsNow={savingsNow}
+                savingsReason={state.earnedLastActionReason}
+                onCopyList={handleCopyList}
+                onNavigate={navigate}
+              />
+            )}
+
             {state.view === 'list' && (
               <ShoppingListView
                 store={state.store}
@@ -1868,7 +1929,9 @@ export default function BatonApp() {
             transition={{ duration: 0.18 }}
             role="status"
             aria-live="polite"
-            className="fixed left-1/2 -translate-x-1/2 bottom-20 md:bottom-6 z-50 max-w-[calc(100vw-32px)] px-4 py-3 rounded-2xl bg-[#181816] text-white text-[14px] font-medium shadow-xl text-center"
+            className={`fixed left-1/2 -translate-x-1/2 ${
+              state.view === 'list' ? 'bottom-[132px] md:bottom-20' : 'bottom-20 md:bottom-6'
+            } z-50 max-w-[calc(100vw-32px)] px-4 py-3 rounded-2xl bg-[#181816] text-white text-[14px] font-medium shadow-xl text-center`}
           >
             {toast}
           </motion.div>

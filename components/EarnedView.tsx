@@ -63,25 +63,25 @@ export default function EarnedView({
   onNavigate,
 }: EarnedViewProps) {
   const canDeposit = savingsNow > 0;
-  const shownWeekSavings = formatRub(
-    savingsNow > 0 ? savingsNow : earnedBalance > 0 ? earnedBalance : 0
-  );
+  const listGotExpensive = savingsNow < 0;
 
   const cityDiffText =
     cityMedianDiff > 0
       ? formatPlusRub(cityMedianDiff)
       : cityMedianDiff < 0
-        ? `−${formatRub(Math.abs(cityMedianDiff))}`
+        ? `дороже на ${formatRub(Math.abs(cityMedianDiff))}`
         : '0 ₽';
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-24 md:pb-16 space-y-5">
-      {/* Main hero card: Title, Balance, Explanation, Primary Deposit Button */}
+      {/* Main hero card */}
       <section className="bg-white rounded-3xl p-5 sm:p-7 border border-[#E4DFD4] space-y-5">
         <div className="flex items-start justify-between gap-3">
-          <div className="space-y-1">
-            <h1 className="font-display text-[26px] sm:text-[32px] font-bold tracking-tight text-[#181816] leading-tight">
-              Заработано с «Батоном»
+          <div className="space-y-1.5 min-w-0">
+            <h1 className="font-display text-[22px] sm:text-[28px] font-bold tracking-tight text-[#181816] leading-tight">
+              {listGotExpensive
+                ? `Сейчас экономия 0 ₽: список подорожал. В копилке ${formatRub(earnedBalance)}`
+                : 'Заработано с «Батоном»'}
             </h1>
             <div className="text-[13px] text-[#5F5C55] tabular-nums">
               К обычной цене по городу:{' '}
@@ -109,30 +109,48 @@ export default function EarnedView({
 
         {/* Big balance figure */}
         <div className="rounded-2xl bg-[#F2FBF5] border border-[#BCE3C8] px-5 py-4 flex flex-wrap items-baseline justify-between gap-3">
-          <span className="font-display text-[32px] sm:text-[38px] font-extrabold tracking-tight text-[#115C2C] leading-none tabular-nums">
-            Заработано: {formatRub(earnedBalance)}
+          <span className="font-display text-[30px] sm:text-[36px] font-extrabold tracking-tight text-[#115C2C] leading-none tabular-nums">
+            В копилке: {formatRub(earnedBalance)}
           </span>
-          {savingsNow > 0 && (
+          {canDeposit && (
             <span className="text-[14px] font-bold text-[#157A3B] tabular-nums">
               Новая экономия: {formatPlusRub(savingsNow)}
             </span>
           )}
         </div>
 
-        {/* Explanation block (truthful after saving) */}
+        {/* Honest explanation text */}
         <div className="space-y-2.5 text-[15px] sm:text-[16px] leading-[1.55] text-[#2F2E2A]">
-          {isDeposited && savingsNow === 0 ? (
+          {canDeposit ? (
             <p>
-              <strong className="text-[#181816]">Уже в копилке: {formatRub(earnedBalance)}.</strong>{' '}
-              Новые действия по списку снова добавят сумму — например, если отметите «Есть дома», замените товар на более дешёвый или выберете магазин выгоднее.
+              Вы сэкономили <strong className="text-[#181816]">{formatRub(savingsNow)}</strong> на
+              этом списке — отметили продукты дома, выбрали выгодную замену или магазин дешевле.
+              Их можно отложить на финансовую подушку: на лекарства, подарки или непредвиденную
+              покупку.
+            </p>
+          ) : listGotExpensive ? (
+            <p>
+              <strong className="text-[#181816]">
+                Уже отложено в копилку: {formatRub(earnedBalance)}.
+              </strong>{' '}
+              Эта сумма не уменьшается, даже если список пересчитали в более дорогом магазине.
+            </p>
+          ) : isDeposited && earnedBalance > 0 ? (
+            <p>
+              <strong className="text-[#181816]">
+                Уже отложено в копилку: {formatRub(earnedBalance)}.
+              </strong>{' '}
+              Новые действия добавят сумму, когда появится.
             </p>
           ) : (
             <p>
-              Вы уже сэкономили <strong className="text-[#181816]">{shownWeekSavings}</strong> на этой неделе — выбрали магазин дешевле, включили автоподстройку и отметили продукты, которые у вас уже есть дома. Эти деньги не ушли в лишние покупки. Их можно отложить на финансовую подушку: когда понадобится на лекарства, подарки или непредвиденную покупку, они будут под рукой.
+              Отмечайте продукты «Есть дома», выбирайте замены дешевле или сравнивайте магазины —
+              появившаяся экономия отразится здесь.
             </p>
           )}
           <p className="text-[14px] text-[#5F5C55]">
-            Приложение не переводит деньги и не открывает счета — это ваш личный учёт в телефоне. Откладывайте любую сумму и когда хотите.
+            Приложение не переводит деньги и не открывает счета — это ваш личный учёт в телефоне.
+            Откладывайте любую сумму и когда хотите.
           </p>
         </div>
 
@@ -153,23 +171,19 @@ export default function EarnedView({
                 <PiggyBank className="w-5 h-5 shrink-0" />
                 <span>Зафиксировать экономию: {formatPlusRub(savingsNow)}</span>
               </>
-            ) : isDeposited && savingsNow === 0 ? (
+            ) : isDeposited && earnedBalance > 0 && !listGotExpensive ? (
               <>
                 <CheckCircle2 className="w-5 h-5 shrink-0 text-[#157A3B]" />
-                <span>Заработано сейчас: 0 ₽</span>
+                <span>Отложено ✓</span>
               </>
             ) : (
-              <span>Зафиксировать экономию</span>
+              <span>Сейчас к отложению: 0 ₽</span>
             )}
           </button>
 
-          {!canDeposit && (
+          {!canDeposit && !listGotExpensive && !isDeposited && (
             <p className="text-[13px] text-center text-[#5F5C55]">
-              {savingsNow < 0
-                ? 'Сейчас экономия отрицательная'
-                : isDeposited
-                  ? 'Текущая экономия уже учтена. Новые действия по списку снова добавят сумму.'
-                  : 'Сейчас экономия 0 ₽ — начните с замен или отметки «Есть дома»'}
+              Начните с замен дешевле или отметки «Есть дома» в списке покупок.
             </p>
           )}
         </div>
