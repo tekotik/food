@@ -142,7 +142,11 @@ function SwipeCard({
       initial={{ scale: 0.98, opacity: 0.92, y: 6 }}
       animate={{ scale: 1, opacity: 1, y: 0 }}
       transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
-      className="absolute inset-0 rounded-3xl overflow-hidden bg-white border-2 border-[#E4DFD4] shadow-[0_12px_32px_rgba(24,24,22,0.10)] flex flex-col select-none z-20 cursor-grab active:cursor-grabbing touch-pan-y"
+      data-card="dish"
+      data-dish-id={dish.id}
+      role="article"
+      aria-label={`Блюдо: ${dish.dish}`}
+      className="card-dish absolute inset-0 rounded-3xl overflow-hidden bg-white border-2 border-[#E4DFD4] shadow-[0_12px_32px_rgba(24,24,22,0.10)] flex flex-col select-none z-20 cursor-grab active:cursor-grabbing touch-pan-y"
     >
       {/* Photo area */}
       <div className="relative flex-1 min-h-[210px] bg-[#EAE5DA] overflow-hidden">
@@ -789,18 +793,18 @@ export default function MealSwipeStep({
           )}
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+        <div className="flex flex-col gap-2.5 pt-1">
           <button
             type="button"
             onClick={onOpenList}
-            className="flex-1 min-h-[50px] px-4 rounded-2xl bg-[#C44800] hover:bg-[#A63D00] text-white text-[15px] font-bold cursor-pointer transition active:scale-[0.98]"
+            className="w-full min-h-[58px] px-5 rounded-2xl bg-[#C44800] hover:bg-[#A63D00] text-white text-[17px] font-bold cursor-pointer transition active:scale-[0.98] shadow-[0_8px_20px_rgba(196,72,0,0.22)]"
           >
-            Список в магазин
+            Список покупок
           </button>
           <button
             type="button"
             onClick={onOpenMenu}
-            className="flex-1 min-h-[50px] px-4 rounded-2xl border-2 border-[#E4DFD4] hover:border-[#D95400] bg-white text-[#181816] text-[15px] font-semibold cursor-pointer transition active:scale-[0.98]"
+            className="w-full min-h-[56px] px-5 rounded-2xl border-2 border-[#E4DFD4] hover:border-[#D95400] bg-white text-[#181816] text-[16px] font-semibold cursor-pointer transition active:scale-[0.98]"
           >
             Меню на 7 дней
           </button>
@@ -875,6 +879,7 @@ export default function MealSwipeStep({
         <button
           type="button"
           disabled={!currentDish}
+          aria-disabled={!currentDish}
           onClick={() => currentDish && rate(currentDish.id, 'skip')}
           aria-label={currentDish ? `Убрать: ${currentDish.dish}` : 'Убрать это блюдо'}
           className="flex-1 min-h-[56px] px-4 rounded-2xl border-2 border-[#F0BFB8] bg-[#FDF0EE] hover:bg-[#FCE3DF] text-[#B42318] text-[16px] font-bold inline-flex items-center justify-center gap-2 transition active:scale-[0.96] cursor-pointer"
@@ -887,6 +892,7 @@ export default function MealSwipeStep({
           type="button"
           onClick={handleUndo}
           disabled={history.length === 0}
+          aria-disabled={history.length === 0}
           aria-label="Вернуть прошлую карточку"
           className="min-w-[54px] min-h-[56px] rounded-2xl border-2 border-[#E4DFD4] bg-white hover:bg-[#F6F4EF] text-[#5F5C55] disabled:opacity-35 inline-flex items-center justify-center transition active:scale-[0.96] cursor-pointer shrink-0"
         >
@@ -896,6 +902,7 @@ export default function MealSwipeStep({
         <button
           type="button"
           disabled={!currentDish}
+          aria-disabled={!currentDish}
           onClick={() => currentDish && rate(currentDish.id, 'like')}
           aria-label={currentDish ? `Нравится: ${currentDish.dish}` : 'Нравится это блюдо'}
           className="flex-1 min-h-[56px] px-4 rounded-2xl border-2 border-[#157A3B] bg-[#157A3B] hover:bg-[#116430] text-white text-[16px] font-bold inline-flex items-center justify-center gap-2 shadow-[0_6px_16px_rgba(21,122,59,0.22)] transition active:scale-[0.96] cursor-pointer"

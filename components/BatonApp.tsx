@@ -331,6 +331,17 @@ export default function BatonApp() {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const regenToastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const userModifiedKeysRef = useRef<Set<keyof BatonState>>(new Set());
+
+  const persistStateImmediately = useCallback((next: BatonState) => {
+    try {
+      const { view: _ignore, ...persistable } = next;
+      void _ignore;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(persistable));
+    } catch {
+      // Ignore quota errors
+    }
+  }, []);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -359,18 +370,29 @@ export default function BatonApp() {
           const parsed = JSON.parse(raw) as Partial<BatonState>;
           if (parsed && typeof parsed === 'object') {
             setState((prev) => {
-              const people = parsed.people ? normalizePeopleOption(parsed.people) : prev.people;
-              const adults =
-                typeof parsed.adults === 'number'
+              const touched = userModifiedKeysRef.current;
+              const people = touched.has('people')
+                ? prev.people
+                : parsed.people
+                  ? normalizePeopleOption(parsed.people)
+                  : prev.people;
+              const adults = touched.has('adults')
+                ? prev.adults
+                : typeof parsed.adults === 'number'
                   ? normalizeAdults(parsed.adults, prev.adults)
                   : normalizeAdults(Number(people), prev.adults);
-              const children = normalizeChildren(parsed.children, prev.children);
+              const children = touched.has('children')
+                ? prev.children
+                : normalizeChildren(parsed.children, prev.children);
+              const portionSize = touched.has('portionSize')
+                ? prev.portionSize
+                : normalizePortionSize(parsed.portionSize);
               return {
                 ...prev,
                 people,
                 adults,
                 children,
-                portionSize: normalizePortionSize(parsed.portionSize),
+                portionSize,
                 equipment: parsed.equipment
                   ? normalizeEquipment(parsed.equipment)
                   : prev.equipment,
@@ -381,7 +403,11 @@ export default function BatonApp() {
                   ? normalizeMealSlots(parsed.mealSlots)
                   : prev.mealSlots,
                 store: parsed.store ? normalizeStoreName(parsed.store) : prev.store,
-                budget: typeof parsed.budget === 'number' ? parsed.budget : prev.budget,
+                budget: touched.has('budget')
+                  ? prev.budget
+                  : typeof parsed.budget === 'number'
+                    ? parsed.budget
+                    : prev.budget,
                 prepDays: parsed.prepDays || prev.prepDays,
                 cookDays: normalizeCookDays(parsed.cookDays, parsed.prepDays),
                 repeatDays: normalizeRepeatDays(parsed.repeatDays, parsed.prepDays),
@@ -439,14 +465,17 @@ export default function BatonApp() {
                 dislikedDishIds: Array.isArray(parsed.dislikedDishIds)
                   ? parsed.dislikedDishIds.filter((x): x is string => typeof x === 'string')
                   : prev.dislikedDishIds,
-                pantryHome: Array.isArray(parsed.pantryHome)
-                  ? parsed.pantryHome
-                  : prev.pantryHome,
+                pantryHome: touched.has('pantryHome')
+                  ? prev.pantryHome
+                  : Array.isArray(parsed.pantryHome)
+                    ? parsed.pantryHome
+                    : prev.pantryHome,
                 cookedIds: Array.isArray(parsed.cookedIds)
                   ? parsed.cookedIds
                   : prev.cookedIds,
-                items:
-                  Array.isArray(parsed.items) && parsed.items.length > 0
+                items: touched.has('items')
+                  ? prev.items
+                  : Array.isArray(parsed.items) && parsed.items.length > 0
                     ? parsed.items
                     : prev.items,
                 menuDays:
@@ -665,40 +694,59 @@ export default function BatonApp() {
   );
 
   const handleAdultsChange = (adults: number) => {
-    if (state.adults === adults) return;
+    const safeAdults = normalizeAdults(adults, state.adults);
+    const syncedPeople = normalizePeopleOption(String(safeAdults));
+    userModifiedKeysRef.current.add('adults');
+    userModifiedKeysRef.current.add('people');
     setState((prev) => {
-      if (prev.adults === adults) return prev;
-      return syncPlanAndItemsForPrefs(
+      if (prev.adults === safeAdults && prev.people === syncedPeople) {
+        persistStateImmediately(prev);
+        return prev;
+      }
+      const next = syncPlanAndItemsForPrefs(
         prev,
-        { adults },
+        { adults: safeAdults, people: syncedPeople },
         { preservePlan: false, resetEarnedBaseline: true }
       );
+      persistStateImmediately(next);
+      return next;
     });
     scheduleRegenToast('Список пересобран под новое число людей');
   };
 
   const handleChildrenChange = (children: number) => {
-    if (state.children === children) return;
+    const safeChildren = normalizeChildren(children, state.children);
+    userModifiedKeysRef.current.add('children');
     setState((prev) => {
-      if (prev.children === children) return prev;
-      return syncPlanAndItemsForPrefs(
+      if (prev.children === safeChildren) {
+        persistStateImmediately(prev);
+        return prev;
+      }
+      const next = syncPlanAndItemsForPrefs(
         prev,
-        { children },
+        { children: safeChildren },
         { preservePlan: false, resetEarnedBaseline: true }
       );
+      persistStateImmediately(next);
+      return next;
     });
     scheduleRegenToast('Список пересобран с учётом детей');
   };
 
   const handlePortionSizeChange = (portionSize: PortionSize) => {
-    if (state.portionSize === portionSize) return;
+    userModifiedKeysRef.current.add('portionSize');
     setState((prev) => {
-      if (prev.portionSize === portionSize) return prev;
-      return syncPlanAndItemsForPrefs(
+      if (prev.portionSize === portionSize) {
+        persistStateImmediately(prev);
+        return prev;
+      }
+      const next = syncPlanAndItemsForPrefs(
         prev,
         { portionSize },
         { preservePlan: false, resetEarnedBaseline: true }
       );
+      persistStateImmediately(next);
+      return next;
     });
     scheduleRegenToast('Список пересобран под размер порций');
   };
@@ -821,16 +869,23 @@ export default function BatonApp() {
   };
 
   const handleBudgetChange = (budget: number) => {
-    if (state.budget === budget) return;
+    const safeBudget = Math.max(500, Math.round(budget));
+    userModifiedKeysRef.current.add('budget');
+    userModifiedKeysRef.current.add('items');
     setState((prev) => {
-      if (prev.budget === budget) return prev;
-      return syncPlanAndItemsForPrefs(
+      if (prev.budget === safeBudget) {
+        persistStateImmediately(prev);
+        return prev;
+      }
+      const next = syncPlanAndItemsForPrefs(
         prev,
-        { budget },
+        { budget: safeBudget },
         { preservePlan: false, resetEarnedBaseline: true }
       );
+      persistStateImmediately(next);
+      return next;
     });
-    scheduleRegenToast(`Список пересобран под бюджет ${formatRub(budget)}`);
+    scheduleRegenToast(`Список пересобран под бюджет ${formatRub(safeBudget)}`);
   };
 
   const handleEnableAutoAdjustImmediately = () => {
@@ -1236,6 +1291,8 @@ export default function BatonApp() {
 
     const currentlyHome = state.pantryHome.includes(name);
 
+    userModifiedKeysRef.current.add('pantryHome');
+    userModifiedKeysRef.current.add('items');
     setState((prev) => {
       const eff = getEffectiveEatersFactor(
         prev.adults,
@@ -1251,7 +1308,7 @@ export default function BatonApp() {
       const nextTotal = getActiveBasketTotal(nextItems, prev.store, eff);
       const delta = nextTotal - prevTotal;
 
-      return {
+      const next: BatonState = {
         ...prev,
         pantryHome: nextPantryHome,
         items: nextItems,
@@ -1264,6 +1321,8 @@ export default function BatonApp() {
             ? prev.earnedLastDepositSnapshot + delta
             : null,
       };
+      persistStateImmediately(next);
+      return next;
     });
 
     showToast(
@@ -1274,39 +1333,59 @@ export default function BatonApp() {
   };
 
   const handleToggleCheck = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      items: prev.items.map((i) => (i.id === id ? { ...i, checked: !i.checked } : i)),
-    }));
+    userModifiedKeysRef.current.add('items');
+    setState((prev) => {
+      const next: BatonState = {
+        ...prev,
+        items: prev.items.map((i) => (i.id === id ? { ...i, checked: !i.checked } : i)),
+      };
+      persistStateImmediately(next);
+      return next;
+    });
   };
 
   const handleMarkInHome = (id: string) => {
     const found = state.items.find((i) => i.id === id);
-    setState((prev) => ({
-      ...prev,
-      items: prev.items.map((i) =>
-        i.id === id ? { ...i, inHome: true, checked: false } : i
-      ),
-      earnedLastActionReason: found
-        ? `Есть дома: ${found.name}`
-        : 'Отметка Есть дома',
-    }));
+    userModifiedKeysRef.current.add('items');
+    setState((prev) => {
+      const next: BatonState = {
+        ...prev,
+        items: prev.items.map((i) =>
+          i.id === id ? { ...i, inHome: true, checked: false } : i
+        ),
+        earnedLastActionReason: found
+          ? `Есть дома: ${found.name}`
+          : 'Отметка Есть дома',
+      };
+      persistStateImmediately(next);
+      return next;
+    });
     if (found) showToast(`Убрали ${found.name} — сумма пересчитана`);
   };
 
   const handleRestoreItem = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      items: prev.items.map((i) => (i.id === id ? { ...i, inHome: false } : i)),
-    }));
+    userModifiedKeysRef.current.add('items');
+    setState((prev) => {
+      const next: BatonState = {
+        ...prev,
+        items: prev.items.map((i) => (i.id === id ? { ...i, inHome: false } : i)),
+      };
+      persistStateImmediately(next);
+      return next;
+    });
     showToast('Позиция возвращена в список');
   };
 
   const handleResetChecks = () => {
-    setState((prev) => ({
-      ...prev,
-      items: prev.items.map((i) => ({ ...i, checked: false })),
-    }));
+    userModifiedKeysRef.current.add('items');
+    setState((prev) => {
+      const next: BatonState = {
+        ...prev,
+        items: prev.items.map((i) => ({ ...i, checked: false })),
+      };
+      persistStateImmediately(next);
+      return next;
+    });
     showToast('Все галочки сняты — список готов к новому походу');
   };
 
@@ -1662,6 +1741,7 @@ export default function BatonApp() {
                 swipeCompleted={swipeCompleted}
                 onSwipeStateChange={handleSwipeStateChange}
                 onValidationError={showToast}
+                onAutoAdvanceToast={showToast}
                 onAdultsChange={handleAdultsChange}
                 onChildrenChange={handleChildrenChange}
                 onPortionSizeChange={handlePortionSizeChange}

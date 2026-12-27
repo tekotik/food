@@ -25,6 +25,7 @@ import {
   EQUIPMENT_OPTIONS,
   PORTION_SIZE_OPTIONS,
   STORE_LIST,
+  STORE_MULTIPLIERS,
   WEEK_DAY_META,
   findMatchingCookPreset,
   formatMealSlots,
@@ -37,6 +38,7 @@ import {
   getCookScheduleLabel,
   getEffectiveEatersFactor,
   getDietLabel,
+  getMealsMultiplier,
   getVitaminReserve,
   getWeekFreshnessSchedule,
   type DietType,
@@ -83,6 +85,7 @@ interface SetupWizardViewProps {
     showSummary: boolean;
   }) => void;
   onValidationError: (msg: string) => void;
+  onAutoAdvanceToast?: (msg: string) => void;
   onAdultsChange: (adults: number) => void;
   onChildrenChange: (childrenCount: number) => void;
   onPortionSizeChange: (size: PortionSize) => void;
@@ -162,6 +165,7 @@ export default function SetupWizardView({
   swipeCompleted,
   onSwipeStateChange,
   onValidationError,
+  onAutoAdvanceToast,
   onAdultsChange,
   onChildrenChange,
   onPortionSizeChange,
@@ -192,10 +196,15 @@ export default function SetupWizardView({
   const [mealSlotWarning, setMealSlotWarning] = useState<string | null>(null);
   const autoAdvanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mealSlotsCountRef = useRef(mealSlots.length);
+  const lastSliderBudgetRef = useRef<number | null>(null);
 
   useEffect(() => {
     mealSlotsCountRef.current = mealSlots.length;
   }, [mealSlots.length]);
+
+  useEffect(() => {
+    lastSliderBudgetRef.current = budget;
+  }, [budget]);
 
   const clearAutoAdvance = useCallback(() => {
     if (autoAdvanceTimerRef.current) {
@@ -226,15 +235,18 @@ export default function SetupWizardView({
   );
 
   const scheduleAutoAdvance = useCallback(
-    (targetStep: 2 | 5) => {
+    (targetStep: 2 | 5, toastMessage?: string) => {
       clearAutoAdvance();
+      if (toastMessage && onAutoAdvanceToast) {
+        onAutoAdvanceToast(toastMessage);
+      }
       autoAdvanceTimerRef.current = setTimeout(() => {
         autoAdvanceTimerRef.current = null;
         onStepChange(targetStep);
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }, 900);
     },
-    [clearAutoAdvance, onStepChange]
+    [clearAutoAdvance, onAutoAdvanceToast, onStepChange]
   );
 
   const displayMouths = adults + childrenCount * 0.5;
@@ -275,6 +287,15 @@ export default function SetupWizardView({
   const freshnessSchedule = getWeekFreshnessSchedule(cookDays, repeatDays);
   const activePreset = findMatchingCookPreset(cookDays, repeatDays);
   const hasChildren = childrenCount > 0;
+
+  const actualSpareForVitamins = Math.floor((budget - planEst.standardTotal) / 50) * 50;
+  const canOfferVitamins =
+    vitaminInfo.available &&
+    budget >= planEst.standardTotal &&
+    actualSpareForVitamins >= 450;
+  const displayedVitaminReserve = canOfferVitamins
+    ? Math.min(vitaminInfo.amount, actualSpareForVitamins)
+    : 0;
 
   const estTotal = planEst.actualTotal;
   const low = Math.round((estTotal * 0.9) / 10) * 10;
@@ -324,6 +345,7 @@ export default function SetupWizardView({
                   key={item.id}
                   type="button"
                   disabled={!reachable}
+                  aria-disabled={!reachable}
                   aria-current={active ? 'step' : undefined}
                   onClick={() => reachable && goToStep(item.id)}
                   title={item.heading}
@@ -499,20 +521,28 @@ export default function SetupWizardView({
                   <div className="grid grid-cols-3 gap-1.5">
                     {PORTION_SIZE_OPTIONS.map((opt) => {
                       const active = portionSize === opt.id;
+                      const desc =
+                        opt.id === 'small'
+                          ? 'лёгкие'
+                          : opt.id === 'large'
+                            ? 'сытные'
+                            : 'стандарт';
                       return (
                         <button
                           key={opt.id}
                           type="button"
                           aria-pressed={active}
                           onClick={() => onPortionSizeChange(opt.id)}
-                          className={`h-8 sm:h-9 px-2 rounded-xl border text-[12px] font-semibold whitespace-nowrap transition active:scale-[0.97] cursor-pointer flex items-center justify-center gap-1 ${
+                          className={`min-h-[46px] px-2 py-1.5 rounded-xl border text-[12px] font-semibold leading-tight transition active:scale-[0.97] cursor-pointer flex flex-col items-center justify-center ${
                             active
                               ? 'border-[#D95400] bg-[#FFF0E5] text-[#B64600]'
                               : 'border-[#E4DFD4] bg-white text-[#181816] hover:border-[#CFC8B8]'
                           }`}
                         >
                           <span>{opt.label}</span>
-                          <span className="text-[11px] opacity-75">{opt.hint}</span>
+                          <span className="text-[10.5px] font-normal opacity-80">
+                            {desc} {opt.hint}
+                          </span>
                         </button>
                       );
                     })}
@@ -579,7 +609,13 @@ export default function SetupWizardView({
               className="flex-1 flex flex-col gap-5"
             >
               {/* Meal slots: Breakfast, Lunch, Dinner */}
-              <div className="space-y-3">
+              <div
+                className={`space-y-3 transition ${
+                  mealSlots.length === 0 || Boolean(mealSlotWarning)
+                    ? 'rounded-2xl border-2 border-[#B42318] bg-[#FDF0EE]/55 p-3'
+                    : ''
+                }`}
+              >
                 <div className="flex items-baseline justify-between gap-2">
                   <h1 className="font-display text-[22px] sm:text-[25px] font-bold text-[#181816] leading-tight">
                     Сколько раз в день кушаете
@@ -603,7 +639,7 @@ export default function SetupWizardView({
                         onClick={() => {
                           if (mealSlots.length <= 1 && active) {
                             clearAutoAdvance();
-                            setMealSlotWarning('Оставьте хотя бы один приём пищи в день');
+                            setMealSlotWarning('Оставьте хотя бы один приём пищи в день — иначе меню не соберётся.');
                             return;
                           }
                           setMealSlotWarning(null);
@@ -645,10 +681,11 @@ export default function SetupWizardView({
                 {(mealSlots.length === 0 || mealSlotWarning) && (
                   <div
                     role="alert"
-                    className="rounded-xl bg-[#FDF0EE] border border-[#F0BFB8] px-3.5 py-2.5 flex items-center gap-2 text-[13px] font-semibold text-[#B42318]"
+                    aria-live="assertive"
+                    className="rounded-xl bg-[#FDF0EE] border-2 border-[#B42318] px-3.5 py-3 flex items-start gap-2 text-[14px] font-bold text-[#B42318] leading-snug"
                   >
-                    <AlertCircle className="w-4 h-4 shrink-0" />
-                    <span>{mealSlotWarning || 'Оставьте хотя бы один приём пищи в день'}</span>
+                    <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+                    <span>{mealSlotWarning || 'Оставьте хотя бы один приём пищи в день — иначе меню не соберётся.'}</span>
                   </div>
                 )}
               </div>
@@ -722,19 +759,30 @@ export default function SetupWizardView({
                           }`}
                         >
                           <div
-                            className={`text-[12px] font-bold leading-tight whitespace-nowrap truncate ${
+                            className={`text-[12px] font-bold leading-tight ${
                               active ? 'text-[#B64600]' : 'text-[#181816]'
                             }`}
                           >
                             {preset.title}
                           </div>
-                          <div className="text-[11px] text-[#5F5C55] leading-tight mt-0.5 truncate">
+                          <div className="text-[11px] text-[#5F5C55] leading-tight mt-0.5">
                             {preset.hint}
                           </div>
                         </button>
                       );
                     })}
                   </div>
+                  <p className="text-[12px] text-[#5F5C55] leading-snug bg-[#FAF8F4] rounded-xl px-3 py-2 border border-[#EAE5DA]">
+                    {activePreset?.id === 'daily'
+                      ? 'Каждый день свежей: готовите каждый вечер по 1 порции — минимум хранения, но больше времени у плиты.'
+                      : activePreset?.id === 'every2'
+                        ? 'На 2 дня: готовите 3 раза в неделю — баланс между свежестью и экономией времени.'
+                        : activePreset?.id === 'every3'
+                          ? 'На 3 дня: готовите 2 раза в неделю — удобно разогревать и брать контейнеры с собой.'
+                          : activePreset?.id === 'weekly'
+                            ? '1 раз в неделю: готовите всё заранее на 7 дней — минимум готовки в будни.'
+                            : `Свой график: готовите ${cookDays.length} дн. в неделю, одно блюдо едите ${repeatDays} дн. подряд.`}
+                  </p>
 
                   {/* Weekday multi-select toggles Mon..Sun */}
                   <div
@@ -858,6 +906,7 @@ export default function SetupWizardView({
                       <button
                         type="button"
                         disabled={lunchboxCount <= 1}
+                        aria-disabled={lunchboxCount <= 1}
                         onClick={() =>
                           onLunchboxCountChange(Math.max(1, lunchboxCount - 1))
                         }
@@ -872,6 +921,7 @@ export default function SetupWizardView({
                       <button
                         type="button"
                         disabled={lunchboxCount >= 10}
+                        aria-disabled={lunchboxCount >= 10}
                         onClick={() =>
                           onLunchboxCountChange(Math.min(10, lunchboxCount + 1))
                         }
@@ -942,7 +992,22 @@ export default function SetupWizardView({
                     max={bounds.max}
                     step={250}
                     value={clamped}
-                    onChange={(e) => onBudgetChange(Number(e.target.value))}
+                    onInput={(e) => {
+                      const val = Number((e.target as HTMLInputElement).value);
+                      const next = Math.min(bounds.max, Math.max(bounds.min, Math.round(val / 250) * 250));
+                      if (lastSliderBudgetRef.current !== next) {
+                        lastSliderBudgetRef.current = next;
+                        onBudgetChange(next);
+                      }
+                    }}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      const next = Math.min(bounds.max, Math.max(bounds.min, Math.round(val / 250) * 250));
+                      if (lastSliderBudgetRef.current !== next) {
+                        lastSliderBudgetRef.current = next;
+                        onBudgetChange(next);
+                      }
+                    }}
                     aria-label="Ползунок бюджета на неделю"
                     className="baton-slider"
                     style={{
@@ -954,6 +1019,96 @@ export default function SetupWizardView({
                     <span>{formatRub(bounds.max)}+</span>
                   </div>
                 </div>
+
+                {/* 4 budget tier level cards (no ruble preset buttons) */}
+                {(() => {
+                  const mealMult = getMealsMultiplier(activeMealsCount);
+                  const storeMult = Math.max(0.85, STORE_MULTIPLIERS[store] || 1);
+                  const tierScale = effectiveEaters * mealMult * storeMult;
+                  const clampTier = (perPerson: number) =>
+                    Math.min(
+                      bounds.max,
+                      Math.max(bounds.min, Math.round((perPerson * tierScale) / 250) * 250)
+                    );
+                  const activeTierId =
+                    insight.tier === 'Премиум'
+                      ? 'premium'
+                      : insight.tier === 'Бизнес'
+                        ? 'business'
+                        : insight.tier === 'Баланс' || insight.tier === 'Комфортно с запасом'
+                          ? 'comfort'
+                          : 'modest';
+                  const tierCards: {
+                    id: 'modest' | 'comfort' | 'business' | 'premium';
+                    title: string;
+                    hint: string;
+                    targetBudget: number;
+                  }[] = [
+                    {
+                      id: 'modest',
+                      title: 'Скромный',
+                      hint: 'крупы, овощи, курица',
+                      targetBudget: clampTier(1950),
+                    },
+                    {
+                      id: 'comfort',
+                      title: 'Комфортный',
+                      hint: 'рыба, сыр, фрукты',
+                      targetBudget: clampTier(3400),
+                    },
+                    {
+                      id: 'business',
+                      title: 'Бизнес',
+                      hint: 'лосось, ягоды, орехи',
+                      targetBudget: clampTier(5600),
+                    },
+                    {
+                      id: 'premium',
+                      title: 'Премиум',
+                      hint: 'полная свобода выбора',
+                      targetBudget: clampTier(8200),
+                    },
+                  ];
+                  return (
+                    <div
+                      role="radiogroup"
+                      aria-label="Уровень бюджета"
+                      className="grid grid-cols-2 sm:grid-cols-4 gap-2"
+                    >
+                      {tierCards.map((card) => {
+                        const active = activeTierId === card.id;
+                        return (
+                          <button
+                            key={card.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() => {
+                              lastSliderBudgetRef.current = card.targetBudget;
+                              onBudgetChange(card.targetBudget);
+                            }}
+                            className={`min-h-[60px] px-2.5 py-2 rounded-2xl border-2 text-left flex flex-col justify-center gap-0.5 transition active:scale-[0.98] cursor-pointer ${
+                              active
+                                ? 'border-[#D95400] bg-[#FFF0E5] text-[#B64600]'
+                                : 'border-[#E4DFD4] bg-white text-[#181816] hover:border-[#CFC8B8]'
+                            }`}
+                          >
+                            <span className="text-[13.5px] font-bold leading-tight">
+                              {card.title}
+                            </span>
+                            <span
+                              className={`text-[11px] leading-tight ${
+                                active ? 'text-[#8A3500]' : 'text-[#5F5C55]'
+                              }`}
+                            >
+                              {card.hint}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
 
                 {/* Live estimate summary with FIX-03.1 explicit warning + quick actions */}
                 {(() => {
@@ -1155,8 +1310,8 @@ export default function SetupWizardView({
                   </div>
                 </div>
 
-                {/* Extra vitamins card (shown ONLY when budget is sufficient) */}
-                {vitaminInfo.available &&
+                {/* Extra vitamins card (shown ONLY when actual budget has real surplus) */}
+                {canOfferVitamins &&
                   (() => {
                     const blocked = new Set(hasRestrictions ? excludedTags : []);
                     const vitItems: string[] = [];
@@ -1191,7 +1346,7 @@ export default function SetupWizardView({
                           <Apple className="w-5 h-5 text-[#157A3B] shrink-0 mt-0.5" />
                           <div className="min-w-0">
                             <div className="text-[14px] font-semibold text-[#115C2C] leading-snug">
-                              Бюджета хватает — остаётся ~{formatRub(vitaminInfo.amount)} {titleSuffix}
+                              Бюджета хватает — остаётся ~{formatRub(displayedVitaminReserve)} {titleSuffix}
                             </div>
                             <div className="text-[13px] text-[#285E3B] leading-snug mt-0.5">
                               {includeVitamins
@@ -1251,7 +1406,10 @@ export default function SetupWizardView({
                             customExclusions.length === 0 &&
                             !equipmentTouched;
                           if (canAutoAdvance) {
-                            scheduleAutoAdvance(5);
+                            scheduleAutoAdvance(
+                              5,
+                              `Выбрано: ${opt.title} — открываем подбор блюд`
+                            );
                           } else {
                             clearAutoAdvance();
                           }
@@ -1285,6 +1443,14 @@ export default function SetupWizardView({
                     );
                   })}
                 </div>
+                {!hasRestrictions &&
+                  excludedTags.length === 0 &&
+                  customExclusions.length === 0 &&
+                  !equipmentTouched && (
+                    <p className="text-[12px] text-[#5F5C55] leading-snug">
+                      Если аллергий нет, после выбора режима автоматически откроется подбор блюд.
+                    </p>
+                  )}
               </div>
 
               <hr className="border-[#E4DFD4]" />
@@ -1316,7 +1482,7 @@ export default function SetupWizardView({
                 >
                   <div className="min-w-0">
                     <div className="text-[15px] font-bold text-[#181816] leading-snug">
-                      Есть аллергии или что убрать из рациона?
+                      Нужно ли исключить продукты или аллергены?
                     </div>
                     <div className="text-[13px] text-[#5F5C55] mt-0.5">
                       {hasRestrictions
@@ -1478,6 +1644,7 @@ export default function SetupWizardView({
                     <button
                       type="submit"
                       disabled={customInput.trim().length < 2}
+                      aria-disabled={customInput.trim().length < 2}
                       className="min-h-[48px] px-4 rounded-xl bg-[#181816] hover:bg-[#2A2A27] disabled:opacity-40 text-white text-[14px] font-semibold cursor-pointer transition shrink-0"
                     >
                       Добавить
@@ -1687,8 +1854,14 @@ export default function SetupWizardView({
               </button>
               <button
                 type="button"
+                disabled={mealSlots.length === 0}
+                aria-disabled={mealSlots.length === 0}
                 onClick={() => goToStep(3)}
-                className="flex-1 min-h-[58px] px-5 rounded-2xl bg-[#C44800] hover:bg-[#A63D00] text-white text-[17px] font-bold flex items-center justify-center gap-2 shadow-[0_8px_20px_rgba(196,72,0,0.25)] transition active:scale-[0.99] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#181816]"
+                className={`flex-1 min-h-[58px] px-5 rounded-2xl text-[17px] font-bold flex items-center justify-center gap-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#181816] ${
+                  mealSlots.length === 0
+                    ? 'bg-[#D5CFC2] text-[#5F5C55] cursor-not-allowed shadow-none'
+                    : 'bg-[#C44800] hover:bg-[#A63D00] text-white shadow-[0_8px_20px_rgba(196,72,0,0.25)] active:scale-[0.99] cursor-pointer'
+                }`}
               >
                 <span>Далее: бюджет</span>
                 <ArrowRight className="w-5 h-5" />
@@ -1727,8 +1900,14 @@ export default function SetupWizardView({
               </button>
               <button
                 type="button"
+                disabled={equipment.length === 0}
+                aria-disabled={equipment.length === 0}
                 onClick={() => goToStep(5)}
-                className="flex-1 min-h-[58px] px-5 rounded-2xl bg-[#C44800] hover:bg-[#A63D00] text-white text-[17px] font-bold flex items-center justify-center gap-2 shadow-[0_8px_20px_rgba(196,72,0,0.25)] transition active:scale-[0.99] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#181816]"
+                className={`flex-1 min-h-[58px] px-5 rounded-2xl text-[17px] font-bold flex items-center justify-center gap-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#181816] ${
+                  equipment.length === 0
+                    ? 'bg-[#D5CFC2] text-[#5F5C55] cursor-not-allowed shadow-none'
+                    : 'bg-[#C44800] hover:bg-[#A63D00] text-white shadow-[0_8px_20px_rgba(196,72,0,0.25)] active:scale-[0.99] cursor-pointer'
+                }`}
               >
                 <span>Далее: выбрать блюда</span>
                 <ArrowRight className="w-5 h-5" />
@@ -1750,7 +1929,7 @@ export default function SetupWizardView({
                 onClick={() => onFinishSetup('ready')}
                 className="flex-1 min-h-[58px] px-5 rounded-2xl bg-[#C44800] hover:bg-[#A63D00] text-white text-[17px] font-bold flex items-center justify-center gap-2 shadow-[0_8px_20px_rgba(196,72,0,0.25)] transition active:scale-[0.99] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#181816]"
               >
-                <span>Готово</span>
+                <span>Показать готовый план</span>
                 <ArrowRight className="w-5 h-5" />
               </button>
             </>

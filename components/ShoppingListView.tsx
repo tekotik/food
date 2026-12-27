@@ -70,7 +70,7 @@ interface ShoppingListViewProps {
   onNavigate: (view: AppView) => void;
 }
 
-type ListFilter = 'all' | 'todo' | 'home';
+type ListFilter = 'all' | 'todo' | 'checked' | 'home';
 
 export default function ShoppingListView({
   store,
@@ -203,7 +203,12 @@ export default function ShoppingListView({
   void includeVitamins;
 
   const visibleDepartments = useMemo(() => {
-    const source = filter === 'todo' ? uncheckedItems : activeItems;
+    const source =
+      filter === 'todo'
+        ? uncheckedItems
+        : filter === 'checked'
+          ? activeItems.filter((i) => i.checked)
+          : activeItems;
     const deptNames = Array.from(new Set(source.map((i) => i.dept)));
     return deptNames.map((dept) => ({
       dept,
@@ -467,12 +472,13 @@ export default function ShoppingListView({
           )}
         </div>
 
-        {/* Filter tabs */}
-        <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#EAE5DA] w-full">
+        {/* Filter tabs — transparent counts so Осталось + Взято + Дома = Всего */}
+        <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[#EAE5DA] w-full">
           {(
             [
               { id: 'all', label: `Всего (${activeItems.length + homeItems.length})` },
               { id: 'todo', label: `Осталось (${remainingCount})` },
+              { id: 'checked', label: `Взято (${checkedCount})` },
               { id: 'home', label: `Дома (${homeItems.length})` },
             ] as { id: ListFilter; label: string }[]
           ).map((tab) => {
@@ -483,7 +489,7 @@ export default function ShoppingListView({
                 type="button"
                 aria-pressed={active}
                 onClick={() => setFilter(tab.id)}
-                className={`min-h-[42px] px-2 rounded-xl text-[12.5px] sm:text-[13px] font-semibold whitespace-nowrap transition cursor-pointer tabular-nums ${
+                className={`min-h-[42px] px-1 sm:px-2 rounded-xl text-[11px] sm:text-[13px] font-semibold whitespace-nowrap transition cursor-pointer tabular-nums ${
                   active
                     ? 'bg-white text-[#181816] shadow-sm'
                     : 'text-[#5F5C55] hover:text-[#181816]'
@@ -641,6 +647,17 @@ export default function ShoppingListView({
                 </div>
               </div>
             ))}
+          </div>
+        )}
+
+        {filter === 'checked' && visibleDepartments.length === 0 && (
+          <div className="bg-white/80 rounded-3xl p-5 border border-dashed border-[#CFC8B8] text-center space-y-1.5">
+            <div className="text-[15px] font-semibold text-[#181816]">
+              Пока ничего не отмечено галочкой
+            </div>
+            <p className="text-[13.5px] text-[#5F5C55]">
+              Нажимайте на кружок слева у продукта в магазине — он перейдёт сюда. А если продукт уже на кухне, жмите Есть дома.
+            </p>
           </div>
         )}
 

@@ -159,6 +159,7 @@ export default function EarnedView({
           <button
             type="button"
             disabled={!canDeposit}
+            aria-disabled={!canDeposit}
             onClick={onDepositSavings}
             className={`w-full min-h-[54px] px-5 rounded-2xl text-[16px] font-bold inline-flex items-center justify-center gap-2 transition active:scale-[0.99] ${
               canDeposit
