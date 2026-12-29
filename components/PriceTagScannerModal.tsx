@@ -531,6 +531,7 @@ function PriceTagScannerDialog({
                 result &&
                 (() => {
                   const packGrams = parsePositiveNumber(packGramsRaw);
+                  const per100g = Math.round(((result.priceRub / result.weightGrams) * 100) * 100) / 100;
                   const packPrice =
                     packGrams !== null
                       ? Math.round((result.priceRub / result.weightGrams) * packGrams)
@@ -544,13 +545,13 @@ function PriceTagScannerDialog({
                           </div>
                         )}
                         <div className="text-[12px] font-semibold text-[#FFB07C]">
-                          Цена за 1 кг
+                          Цена за 100 г
                         </div>
                         <div className="font-display text-[48px] sm:text-[54px] font-bold leading-none tracking-tight text-white tabular-nums">
-                          {formatRub(result.pricePerKgRub)}
+                          {formatCompactNumber(per100g)} ₽
                         </div>
                         <div className="text-[14px] text-white/75 tabular-nums">
-                          {formatCompactNumber(result.priceRub)} ₽ за{' '}
+                          {formatRub(result.pricePerKgRub)} за 1 кг · {formatCompactNumber(result.priceRub)} ₽ за{' '}
                           {formatCompactNumber(result.weightGrams)} г
                         </div>
                         {result.note && (
@@ -562,9 +563,9 @@ function PriceTagScannerDialog({
                         <div className="pt-3 mt-1 border-t border-white/12 text-left space-y-2.5">
                           <label
                             htmlFor="scanner-pack-grams"
-                            className="block text-[12px] font-semibold text-white/75"
+                            className="block text-[13px] font-semibold text-white/80"
                           >
-                            Укажите грамм на упаковке
+                            Укажите вес продукта
                           </label>
                           <div className="relative">
                             <input
@@ -576,7 +577,7 @@ function PriceTagScannerDialog({
                               onChange={(e) => setPackGramsRaw(e.target.value)}
                               onFocus={(e) => e.currentTarget.select()}
                               placeholder="Например, 383"
-                              className="w-full min-h-[52px] pl-4 pr-10 rounded-2xl bg-white/10 border border-white/20 font-display text-[24px] font-bold text-white tabular-nums placeholder:text-white/35 placeholder:text-[16px] placeholder:font-medium focus:outline-none focus:bg-white/15 focus:border-[#FFB07C] transition"
+                              className="w-full min-h-[54px] pl-4 pr-10 rounded-2xl bg-white/10 border border-white/20 font-display text-[26px] font-bold text-white tabular-nums placeholder:text-white/35 placeholder:text-[16px] placeholder:font-medium focus:outline-none focus:bg-white/15 focus:border-[#FFB07C] transition"
                             />
                             <span
                               aria-hidden="true"
@@ -588,9 +589,9 @@ function PriceTagScannerDialog({
                           {packPrice !== null && packGrams !== null && (
                             <div className="pt-1 flex items-baseline justify-between gap-3">
                               <span className="text-[13px] text-white/75">
-                                Цена за {formatCompactNumber(packGrams)} г
+                                Реальный вес ({formatCompactNumber(packGrams)} г)
                               </span>
-                              <span className="font-display text-[30px] font-bold text-[#7EE2A0] leading-none tabular-nums">
+                              <span className="font-display text-[32px] font-bold text-[#7EE2A0] leading-none tabular-nums">
                                 {formatRub(packPrice)}
                               </span>
                             </div>

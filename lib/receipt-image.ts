@@ -43,7 +43,10 @@ function drawDashedLine(
   ctx.restore();
 }
 
-export function renderReceiptToPngBlob(entries: ReceiptEntry[]): Promise<Blob> {
+export function renderReceiptToPngBlob(
+  entries: ReceiptEntry[],
+  receiptNumber = 1
+): Promise<Blob> {
   return new Promise((resolve, reject) => {
     const scale = 2;
     const width = 760;
@@ -88,7 +91,7 @@ export function renderReceiptToPngBlob(entries: ReceiptEntry[]): Promise<Blob> {
     ctx.fillStyle = '#181816';
     ctx.textAlign = 'center';
     ctx.font = '700 34px system-ui, -apple-system, "Segoe UI", sans-serif';
-    ctx.fillText('ЧЕК ПОКУПОК', width / 2, 86);
+    ctx.fillText(`ЧЕК № ${receiptNumber}`, width / 2, 86);
 
     ctx.fillStyle = '#5F5C55';
     ctx.font = '500 18px system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -187,13 +190,16 @@ export function renderReceiptToPngBlob(entries: ReceiptEntry[]): Promise<Blob> {
   });
 }
 
-export async function saveReceiptImage(entries: ReceiptEntry[]): Promise<'shared' | 'downloaded' | 'cancelled'> {
-  const blob = await renderReceiptToPngBlob(entries);
+export async function saveReceiptImage(
+  entries: ReceiptEntry[],
+  receiptNumber = 1
+): Promise<'shared' | 'downloaded' | 'cancelled'> {
+  const blob = await renderReceiptToPngBlob(entries, receiptNumber);
   const now = new Date();
   const datePart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
     now.getDate()
   ).padStart(2, '0')}`;
-  const filename = `chek-baton-${datePart}.png`;
+  const filename = `chek-${receiptNumber}-${datePart}.png`;
   const file = new File([blob], filename, { type: 'image/png' });
 
   // Prefer native Share Sheet on mobile so user can tap "Save Image" straight to Photos/Gallery
@@ -206,7 +212,7 @@ export async function saveReceiptImage(entries: ReceiptEntry[]): Promise<'shared
     try {
       await navigator.share({
         files: [file],
-        title: 'Чек покупок',
+        title: `Чек № ${receiptNumber}`,
       });
       return 'shared';
     } catch (err) {

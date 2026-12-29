@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import {
   ArrowRight,
@@ -13,6 +13,8 @@ import PricePerKgCalculator from '@/components/PricePerKgCalculator';
 import PriceTagScannerModal, {
   type ScannedPriceTagResult,
 } from '@/components/PriceTagScannerModal';
+import ReceiptSheetPage from '@/components/ReceiptSheetPage';
+import { type ReceiptEntry } from '@/lib/receipt-image';
 import {
   FAQ_ITEMS,
   PAYWALL_ENABLED,
@@ -69,18 +71,95 @@ const EXAMPLE_DN =
   RUSSIAN_SWIPE_DISHES.dinner.find((d) => d.id === 'ru-dn-bean-ragout') ||
   RUSSIAN_SWIPE_DISHES.dinner[0];
 
+const RECEIPT_STORAGE_KEY_V2 = 'baton_calc_receipt_v2';
+const RECEIPT_STORAGE_KEY_V1 = 'baton_calc_receipt_v1';
+
 export default function StartView({ onNavigate }: StartViewProps) {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [scannerOpen, setScannerOpen] = useState(false);
-  const [gramsRaw, setGramsRaw] = useState('100');
-  const [priceRaw, setPriceRaw] = useState('145');
-  const [packGramsRaw, setPackGramsRaw] = useState('');
+  const [receiptOpen, setReceiptOpen] = useState(false);
+  const [pricePer100gRaw, setPricePer100gRaw] = useState('145');
+  const [weightGramsRaw, setWeightGramsRaw] = useState('383');
   const [scannedProductName, setScannedProductName] = useState('');
+  const [receiptNumber, setReceiptNumber] = useState(1);
+  const [receiptEntries, setReceiptEntries] = useState<ReceiptEntry[]>([]);
+  const [receiptHydrated, setReceiptHydrated] = useState(false);
   const priceInputRef = useRef<HTMLInputElement | null>(null);
   const bfCost = estimateDishCost(EXAMPLE_BF, 1, 'Верный');
   const lnCost = estimateDishCost(EXAMPLE_LN, 1, 'Верный');
   const dnCost = estimateDishCost(EXAMPLE_DN, 1, 'Верный');
   const dayExampleTotal = bfCost + lnCost + dnCost;
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      try {
+        const rawV2 = localStorage.getItem(RECEIPT_STORAGE_KEY_V2);
+        if (rawV2) {
+          const parsed = JSON.parse(rawV2) as {
+            number?: unknown;
+            entries?: unknown;
+          };
+          if (typeof parsed.number === 'number' && Number.isInteger(parsed.number) && parsed.number >= 1) {
+            setReceiptNumber(parsed.number);
+          }
+          if (Array.isArray(parsed.entries)) {
+            setReceiptEntries(
+              parsed.entries.filter(
+                (item): item is ReceiptEntry =>
+                  Boolean(item) &&
+                  typeof item === 'object' &&
+                  typeof (item as ReceiptEntry).id === 'string' &&
+                  typeof (item as ReceiptEntry).grams === 'number' &&
+                  Number.isFinite((item as ReceiptEntry).grams) &&
+                  (item as ReceiptEntry).grams > 0 &&
+                  typeof (item as ReceiptEntry).price === 'number' &&
+                  Number.isFinite((item as ReceiptEntry).price) &&
+                  (item as ReceiptEntry).price > 0
+              )
+            );
+          }
+        } else {
+          const rawV1 = localStorage.getItem(RECEIPT_STORAGE_KEY_V1);
+          if (rawV1) {
+            const parsedV1 = JSON.parse(rawV1) as unknown;
+            if (Array.isArray(parsedV1)) {
+              setReceiptEntries(
+                parsedV1.filter(
+                  (item): item is ReceiptEntry =>
+                    Boolean(item) &&
+                    typeof item === 'object' &&
+                    typeof (item as ReceiptEntry).id === 'string' &&
+                    typeof (item as ReceiptEntry).grams === 'number' &&
+                    Number.isFinite((item as ReceiptEntry).grams) &&
+                    (item as ReceiptEntry).grams > 0 &&
+                    typeof (item as ReceiptEntry).price === 'number' &&
+                    Number.isFinite((item as ReceiptEntry).price) &&
+                    (item as ReceiptEntry).price > 0
+                )
+              );
+            }
+          }
+        }
+      } catch {
+        // ignore storage errors
+      } finally {
+        setReceiptHydrated(true);
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!receiptHydrated) return;
+    try {
+      localStorage.setItem(
+        RECEIPT_STORAGE_KEY_V2,
+        JSON.stringify({ number: receiptNumber, entries: receiptEntries })
+      );
+    } catch {
+      // ignore quota errors
+    }
+  }, [receiptHydrated, receiptNumber, receiptEntries]);
 
   const scrollToCalculator = () => {
     const el = document.getElementById('price-calculator');
@@ -92,11 +171,35 @@ export default function StartView({ onNavigate }: StartViewProps) {
     }
   };
 
+  const handleAddReceiptEntry = (entryData: Omit<ReceiptEntry, 'id'>) => {
+    const entry: ReceiptEntry = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      ...entryData,
+    };
+    setReceiptEntries((prev) => [...prev, entry]);
+  };
+
+  const handleAddFromCalculator = (entryData: Omit<ReceiptEntry, 'id'>) => {
+    handleAddReceiptEntry(entryData);
+    setReceiptOpen(true);
+  };
+
+  const handleRemoveReceiptEntry = (id: string) => {
+    setReceiptEntries((prev) => prev.filter((item) => item.id !== id));
+  };
+
+  const handleStartNewReceipt = () => {
+    setReceiptEntries([]);
+    setReceiptNumber((prev) => prev + 1);
+  };
+
   const handleApplyScanResult = (scan: ScannedPriceTagResult) => {
-    setGramsRaw(String(scan.weightGrams).replace('.', ','));
-    setPriceRaw(String(scan.priceRub).replace('.', ','));
-    if (typeof scan.packGramsRaw === 'string') {
-      setPackGramsRaw(scan.packGramsRaw);
+    const per100 = Math.round(((scan.priceRub / scan.weightGrams) * 100) * 100) / 100;
+    setPricePer100gRaw(String(per100).replace('.', ','));
+    if (scan.packGramsRaw && scan.packGramsRaw.trim()) {
+      setWeightGramsRaw(scan.packGramsRaw.trim());
+    } else {
+      setWeightGramsRaw(String(scan.weightGrams).replace('.', ','));
     }
     setScannedProductName(scan.productName);
     window.setTimeout(() => {
@@ -108,11 +211,11 @@ export default function StartView({ onNavigate }: StartViewProps) {
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-16 space-y-14 sm:space-y-20">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-8 pb-16 space-y-12 sm:space-y-16">
       {/* ================================================= */}
-      {/* HERO: Headline + Huge 'Собрать меню' CTA + Photo  */}
+      {/* HERO: Headline + Buttons + Static Calculator      */}
       {/* ================================================= */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
         {/* Left editorial pitch + huge primary CTA right after headline */}
         <div className="lg:col-span-6 space-y-6">
           <p className="text-[13px] font-medium text-[#5F5C55] tracking-normal">
@@ -145,15 +248,35 @@ export default function StartView({ onNavigate }: StartViewProps) {
                   className="w-full sm:w-auto min-h-[56px] sm:min-h-[68px] px-6 rounded-3xl bg-white hover:bg-[#EFECE5] border border-[#E4DFD4] text-[#181816] font-display text-[17px] sm:text-[18px] font-semibold tracking-tight flex items-center justify-center gap-2.5 transition active:scale-[0.98] cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#D95400]"
                 >
                   <Camera className="w-5 h-5 text-[#C44800] shrink-0" strokeWidth={2.2} />
-                  <span>Калькулятор</span>
+                  <span>Сканировать цену</span>
                 </button>
               </div>
               <div className="text-[13px] text-[#5F5C55] pl-1">
-                Займёт меньше минуты · несколько простых шагов на отдельном экране
+                Займёт меньше минуты · или сразу посчитайте вес ниже
               </div>
             </div>
 
-            <p className="text-[16px] sm:text-[17px] leading-[1.58] text-[#5F5C55] max-w-[48ch] pt-1">
+            {/* Static Calculator placed immediately below the Hero buttons */}
+            <div className="pt-1">
+              <PricePerKgCalculator
+                ref={priceInputRef}
+                pricePer100gRaw={pricePer100gRaw}
+                weightGramsRaw={weightGramsRaw}
+                onPricePer100gChange={(v) => {
+                  setPricePer100gRaw(v);
+                  setScannedProductName('');
+                }}
+                onWeightGramsChange={setWeightGramsRaw}
+                onAddToReceipt={handleAddFromCalculator}
+                scannedProductName={scannedProductName}
+                receiptNumber={receiptNumber}
+                receiptCount={receiptEntries.length}
+                receiptTotal={receiptEntries.reduce((sum, item) => sum + item.price, 0)}
+                onOpenReceipt={() => setReceiptOpen(true)}
+              />
+            </div>
+
+            <p className="text-[16px] sm:text-[17px] leading-[1.58] text-[#5F5C55] max-w-[48ch]">
               Выберите магазин рядом с домом, число людей, график готовки и бюджет —
               ДжонБатон откроет пошаговое приложение с честным списком покупок по отделам
               и экономией, которую сразу видно в рублях.
@@ -195,7 +318,7 @@ export default function StartView({ onNavigate }: StartViewProps) {
         </div>
 
         {/* Right visual anchor photo */}
-        <div className="lg:col-span-6">
+        <div className="lg:col-span-6 lg:sticky lg:top-24">
           <div className="relative w-full aspect-[4/3] sm:aspect-[16/11] lg:aspect-[5/4] rounded-[28px] overflow-hidden bg-[#EAE5DA] shadow-[0_12px_36px_rgba(24,24,22,0.08)]">
             <Image
               src="/images/hero-baton-table.jpg"
@@ -221,27 +344,6 @@ export default function StartView({ onNavigate }: StartViewProps) {
           </div>
         </div>
       </section>
-
-      {/* ================================================= */}
-      {/* MINIMALIST PRICE PER KG CALCULATOR                */}
-      {/* ================================================= */}
-      <PricePerKgCalculator
-        ref={priceInputRef}
-        gramsRaw={gramsRaw}
-        priceRaw={priceRaw}
-        packGramsRaw={packGramsRaw}
-        onGramsChange={(v) => {
-          setGramsRaw(v);
-          setScannedProductName('');
-        }}
-        onPriceChange={(v) => {
-          setPriceRaw(v);
-          setScannedProductName('');
-        }}
-        onPackGramsChange={setPackGramsRaw}
-        scannedProductName={scannedProductName}
-        onOpenScanner={() => setScannerOpen(true)}
-      />
 
       {/* ================================================= */}
       {/* EDITORIAL CAPABILITIES: 01 - 06                   */}
@@ -418,7 +520,7 @@ export default function StartView({ onNavigate }: StartViewProps) {
             onClick={() => setScannerOpen(true)}
             className="hover:text-[#181816] transition cursor-pointer"
           >
-            Калькулятор
+            Сканировать цену
           </button>
           <button
             type="button"
@@ -458,6 +560,16 @@ export default function StartView({ onNavigate }: StartViewProps) {
         onClose={() => setScannerOpen(false)}
         onApplyToCalculator={handleApplyScanResult}
         onOpenManual={scrollToCalculator}
+      />
+
+      <ReceiptSheetPage
+        open={receiptOpen}
+        receiptNumber={receiptNumber}
+        entries={receiptEntries}
+        onClose={() => setReceiptOpen(false)}
+        onAddEntry={handleAddReceiptEntry}
+        onRemoveEntry={handleRemoveReceiptEntry}
+        onStartNewReceipt={handleStartNewReceipt}
       />
     </div>
   );
