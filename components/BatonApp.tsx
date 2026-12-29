@@ -500,12 +500,6 @@ export default function BatonApp() {
                   typeof parsed.earnedLastActionReason === 'string'
                     ? parsed.earnedLastActionReason
                     : prev.earnedLastActionReason,
-                view:
-                  parsed.hasCompletedSetup &&
-                  parsed.daySlotDishes &&
-                  Object.keys(parsed.daySlotDishes).length > 0
-                    ? 'ready'
-                    : prev.view,
               };
             });
             if (parsed.hasCompletedSetup) {

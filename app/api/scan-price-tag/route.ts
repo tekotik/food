@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getGeminiClient } from '@/lib/gemini';
 
 export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const DATA_URL_RE = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=\s]+)$/;
+const BASE64_MARKER = ';base64,';
 
 interface GeminiScanResult {
   found?: unknown;
@@ -21,12 +22,14 @@ function cleanText(value: unknown, maxLen: number): string {
 }
 
 function parseDataUrl(raw: string): { mimeType: 'image/jpeg' | 'image/png' | 'image/webp'; data: string } | null {
-  const match = DATA_URL_RE.exec(raw.trim());
-  if (!match) return null;
-  const mimeType = match[1];
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('data:')) return null;
+  const markerIndex = trimmed.indexOf(BASE64_MARKER);
+  if (markerIndex === -1) return null;
+  const mimeType = trimmed.slice(5, markerIndex).toLowerCase();
   if (!ALLOWED_MIME_TYPES.has(mimeType)) return null;
-  const data = match[2].replace(/\s+/g, '');
-  if (!data) return null;
+  const data = trimmed.slice(markerIndex + BASE64_MARKER.length).replace(/\s+/g, '');
+  if (!data || !/^[A-Za-z0-9+/=]+$/.test(data)) return null;
   return {
     mimeType: mimeType as 'image/jpeg' | 'image/png' | 'image/webp',
     data,
@@ -90,9 +93,19 @@ export async function POST(req: NextRequest) {
   let ai;
   try {
     ai = getGeminiClient();
-  } catch {
+  } catch (err) {
+    if (err instanceof Error && err.message === 'GEMINI_API_KEY_MISSING') {
+      return NextResponse.json(
+        {
+          error:
+            'На этом адресе приложения не подключён ключ GEMINI_API_KEY. Откройте рабочую версию превью в AI Studio или проверьте ключ в Settings > Secrets и переопубликуйте приложение.',
+        },
+        { status: 500 }
+      );
+    }
+    console.error('getGeminiClient error:', err);
     return NextResponse.json(
-      { error: 'Сервер не настроен: проверьте ключ GEMINI_API_KEY в Settings > Secrets.' },
+      { error: 'Не удалось инициализировать сервис распознавания. Попробуйте позже.' },
       { status: 500 }
     );
   }
@@ -115,7 +128,7 @@ export async function POST(req: NextRequest) {
         },
       ],
       generation_config: {
-        thinking_level: 'low',
+        thinking_level: 'minimal',
       },
       response_format: {
         type: 'text',
