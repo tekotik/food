@@ -19,6 +19,7 @@ export interface ScannedPriceTagResult {
   pricePerKgRub: number;
   productName: string;
   note: string;
+  packGramsRaw?: string;
 }
 
 interface PriceTagScannerModalProps {
@@ -36,8 +37,17 @@ type ScannerPhase =
   | 'camera_error'
   | 'scan_error';
 
-const MAX_DIMENSION = 1280;
-const JPEG_QUALITY = 0.82;
+const MAX_DIMENSION = 800;
+const JPEG_QUALITY = 0.72;
+const CLIENT_TIMEOUT_MS = 22_000;
+
+function parsePositiveNumber(raw: string): number | null {
+  const cleaned = raw.trim().replace(/\s+/g, '').replace(',', '.');
+  if (!cleaned) return null;
+  const num = Number(cleaned);
+  if (!Number.isFinite(num) || num <= 0) return null;
+  return num;
+}
 
 function formatCompactNumber(val: number): string {
   return Number.isInteger(val)
@@ -98,6 +108,7 @@ function PriceTagScannerDialog({
   const [snapshotUrl, setSnapshotUrl] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
   const [result, setResult] = useState<ScannedPriceTagResult | null>(null);
+  const [packGramsRaw, setPackGramsRaw] = useState('');
   const [cameraRetryKey, setCameraRetryKey] = useState(0);
 
   const stopStream = useCallback(() => {
@@ -230,6 +241,12 @@ function PriceTagScannerDialog({
       setResult(null);
       setPhase('processing');
 
+      let timedOut = false;
+      const timeoutTimer = window.setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, CLIENT_TIMEOUT_MS);
+
       try {
         const res = await fetch('/api/scan-price-tag', {
           method: 'POST',
@@ -284,7 +301,15 @@ function PriceTagScannerDialog({
         });
         setPhase('result');
       } catch (err) {
-        if (controller.signal.aborted || !mountedRef.current) return;
+        if (!mountedRef.current) return;
+        if (timedOut) {
+          setErrorMessage(
+            'Сервер отвечает слишком долго. Попробуйте снять ценник ближе или введите цифры вручную.'
+          );
+          setPhase('scan_error');
+          return;
+        }
+        if (controller.signal.aborted) return;
         const isAbort = err instanceof Error && err.name === 'AbortError';
         if (isAbort) return;
         setErrorMessage(
@@ -292,6 +317,7 @@ function PriceTagScannerDialog({
         );
         setPhase('scan_error');
       } finally {
+        window.clearTimeout(timeoutTimer);
         if (abortRef.current === controller) {
           abortRef.current = null;
         }
@@ -364,6 +390,7 @@ function PriceTagScannerDialog({
     abortRequest();
     setSnapshotUrl(null);
     setResult(null);
+    setPackGramsRaw('');
     setErrorMessage('');
     setPhase('starting');
     setCameraRetryKey((k) => k + 1);
@@ -371,10 +398,10 @@ function PriceTagScannerDialog({
 
   const handleApplyAndClose = useCallback(() => {
     if (result) {
-      onApplyToCalculator(result);
+      onApplyToCalculator({ ...result, packGramsRaw });
     }
     onClose();
-  }, [onApplyToCalculator, onClose, result]);
+  }, [onApplyToCalculator, onClose, packGramsRaw, result]);
 
   const handleSwitchToManual = useCallback(() => {
     onClose();
@@ -500,32 +527,79 @@ function PriceTagScannerDialog({
               )}
 
               {/* Result overlay */}
-              {phase === 'result' && result && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center">
-                  <div className="w-full max-w-[360px] rounded-[28px] bg-[#181816]/92 backdrop-blur-md border border-white/15 p-6 sm:p-8 space-y-3 shadow-2xl">
-                    {result.productName && (
-                      <div className="text-[15px] font-medium text-white/75 leading-snug">
-                        {result.productName}
+              {phase === 'result' &&
+                result &&
+                (() => {
+                  const packGrams = parsePositiveNumber(packGramsRaw);
+                  const packPrice =
+                    packGrams !== null
+                      ? Math.round((result.priceRub / result.weightGrams) * packGrams)
+                      : null;
+                  return (
+                    <div className="absolute inset-0 overflow-y-auto flex flex-col items-center justify-center p-4 sm:p-6 text-center">
+                      <div className="w-full max-w-[360px] rounded-[28px] bg-[#181816]/94 backdrop-blur-md border border-white/15 p-5 sm:p-7 space-y-3 shadow-2xl">
+                        {result.productName && (
+                          <div className="text-[14px] font-medium text-white/75 leading-snug">
+                            {result.productName}
+                          </div>
+                        )}
+                        <div className="text-[12px] font-semibold text-[#FFB07C]">
+                          Цена за 1 кг
+                        </div>
+                        <div className="font-display text-[48px] sm:text-[54px] font-bold leading-none tracking-tight text-white tabular-nums">
+                          {formatRub(result.pricePerKgRub)}
+                        </div>
+                        <div className="text-[14px] text-white/75 tabular-nums">
+                          {formatCompactNumber(result.priceRub)} ₽ за{' '}
+                          {formatCompactNumber(result.weightGrams)} г
+                        </div>
+                        {result.note && (
+                          <div className="text-[12px] text-white/50 leading-snug">
+                            {result.note}
+                          </div>
+                        )}
+
+                        <div className="pt-3 mt-1 border-t border-white/12 text-left space-y-2.5">
+                          <label
+                            htmlFor="scanner-pack-grams"
+                            className="block text-[12px] font-semibold text-white/75"
+                          >
+                            Укажите грамм на упаковке
+                          </label>
+                          <div className="relative">
+                            <input
+                              id="scanner-pack-grams"
+                              type="text"
+                              inputMode="decimal"
+                              autoComplete="off"
+                              value={packGramsRaw}
+                              onChange={(e) => setPackGramsRaw(e.target.value)}
+                              onFocus={(e) => e.currentTarget.select()}
+                              placeholder="Например, 383"
+                              className="w-full min-h-[52px] pl-4 pr-10 rounded-2xl bg-white/10 border border-white/20 font-display text-[24px] font-bold text-white tabular-nums placeholder:text-white/35 placeholder:text-[16px] placeholder:font-medium focus:outline-none focus:bg-white/15 focus:border-[#FFB07C] transition"
+                            />
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[16px] font-semibold text-white/60"
+                            >
+                              г
+                            </span>
+                          </div>
+                          {packPrice !== null && packGrams !== null && (
+                            <div className="pt-1 flex items-baseline justify-between gap-3">
+                              <span className="text-[13px] text-white/75">
+                                Цена за {formatCompactNumber(packGrams)} г
+                              </span>
+                              <span className="font-display text-[30px] font-bold text-[#7EE2A0] leading-none tabular-nums">
+                                {formatRub(packPrice)}
+                              </span>
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    )}
-                    <div className="text-[13px] font-semibold text-[#FFB07C]">
-                      Цена за 1 кг
                     </div>
-                    <div className="font-display text-[52px] sm:text-[60px] font-bold leading-none tracking-tight text-white tabular-nums">
-                      {formatRub(result.pricePerKgRub)}
-                    </div>
-                    <div className="text-[16px] text-white/80 tabular-nums pt-1">
-                      {formatCompactNumber(result.priceRub)} ₽ за{' '}
-                      {formatCompactNumber(result.weightGrams)} г
-                    </div>
-                    {result.note && (
-                      <div className="text-[12px] text-white/55 leading-snug pt-1">
-                        {result.note}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
+                  );
+                })()}
 
               {/* Camera error / scan error state */}
               {(phase === 'camera_error' || phase === 'scan_error') && (

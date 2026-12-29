@@ -3,8 +3,10 @@ import { getGeminiClient } from '@/lib/gemini';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 30;
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const UPSTREAM_TIMEOUT_MS = 18_000;
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const BASE64_MARKER = ';base64,';
 
@@ -110,12 +112,13 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
   try {
-    const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
+    const interactionPromise = ai.interactions.create({
+      model: 'gemini-3.5-flash-lite',
       store: false,
       system_instruction:
-        'You read Russian retail grocery price tags and packaging labels. Extract the final payable price in rubles (RUB) and the product weight in grams (convert kg to grams by *1000; if volume is in ml or liters for liquids like milk/juice/oil, treat 1 ml = 1 g and 1 l = 1000 g; if the tag lists price per 100 g use weightGrams=100; if price is strictly per 1 kg use weightGrams=1000). Prefer the main large shelf price shown for this item (note if a loyalty card price was used). If the image does not clearly contain both a price and a weight/volume, set found=false. Keep productName and note concise in plain Russian without guillemets.',
+        'Read Russian retail grocery price tags or labels. Extract payable priceRub (RUB) and weightGrams (g; kg*1000; 1 ml=1 g; 1 l=1000 g; price per 100 g => weightGrams=100; price per 1 kg => weightGrams=1000). Prefer the main large shelf price. If price or weight is unreadable, set found=false. Keep productName and note very short in Russian.',
       input: [
         {
           type: 'image',
@@ -124,7 +127,7 @@ export async function POST(req: NextRequest) {
         },
         {
           type: 'text',
-          text: 'Определи цену в рублях, вес в граммах и короткое название товара на этом фото ценника или упаковки. Верни JSON строго по схеме.',
+          text: 'Считай цену (руб), вес (г) и название товара в JSON.',
         },
       ],
       generation_config: {
@@ -136,31 +139,25 @@ export async function POST(req: NextRequest) {
         schema: {
           type: 'object',
           properties: {
-            found: {
-              type: 'boolean',
-              description: 'true if both a readable price and weight/volume were found.',
-            },
-            priceRub: {
-              type: 'number',
-              description: 'Price in Russian rubles (decimal allowed, e.g. 145 or 149.9).',
-            },
-            weightGrams: {
-              type: 'number',
-              description: 'Weight in grams (or ml equivalent for liquids, e.g. 100, 450, 900, 1000).',
-            },
-            productName: {
-              type: 'string',
-              description: 'Short product name in Russian, if readable.',
-            },
-            note: {
-              type: 'string',
-              description: 'Short helpful note in Russian (e.g. цена по карте, вес на упаковке, или причина почему не удалось распознать).',
-            },
+            found: { type: 'boolean' },
+            priceRub: { type: 'number' },
+            weightGrams: { type: 'number' },
+            productName: { type: 'string' },
+            note: { type: 'string' },
           },
           required: ['found'],
         },
       },
     });
+
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      timeoutId = setTimeout(() => {
+        reject(new Error('UPSTREAM_TIMEOUT'));
+      }, UPSTREAM_TIMEOUT_MS);
+    });
+
+    const interaction = await Promise.race([interactionPromise, timeoutPromise]);
+    if (timeoutId) clearTimeout(timeoutId);
 
     const rawText = interaction.output_text?.trim();
     if (!rawText) {
@@ -217,8 +214,15 @@ export async function POST(req: NextRequest) {
       note,
     });
   } catch (err) {
+    if (timeoutId) clearTimeout(timeoutId);
     const status = extractStatusCode(err);
     const message = err instanceof Error ? err.message : '';
+    if (message === 'UPSTREAM_TIMEOUT') {
+      return NextResponse.json(
+        { error: 'Распознавание заняло слишком много времени. Попробуйте переснять ближе или ввести цифры вручную.' },
+        { status: 504 }
+      );
+    }
     const isAuthError =
       status === 401 ||
       status === 403 ||

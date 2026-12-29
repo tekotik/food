@@ -74,6 +74,7 @@ export default function StartView({ onNavigate }: StartViewProps) {
   const [scannerOpen, setScannerOpen] = useState(false);
   const [gramsRaw, setGramsRaw] = useState('100');
   const [priceRaw, setPriceRaw] = useState('145');
+  const [packGramsRaw, setPackGramsRaw] = useState('');
   const [scannedProductName, setScannedProductName] = useState('');
   const priceInputRef = useRef<HTMLInputElement | null>(null);
   const bfCost = estimateDishCost(EXAMPLE_BF, 1, 'Верный');
@@ -94,6 +95,9 @@ export default function StartView({ onNavigate }: StartViewProps) {
   const handleApplyScanResult = (scan: ScannedPriceTagResult) => {
     setGramsRaw(String(scan.weightGrams).replace('.', ','));
     setPriceRaw(String(scan.priceRub).replace('.', ','));
+    if (typeof scan.packGramsRaw === 'string') {
+      setPackGramsRaw(scan.packGramsRaw);
+    }
     setScannedProductName(scan.productName);
     window.setTimeout(() => {
       const el = document.getElementById('price-calculator');
@@ -225,6 +229,7 @@ export default function StartView({ onNavigate }: StartViewProps) {
         ref={priceInputRef}
         gramsRaw={gramsRaw}
         priceRaw={priceRaw}
+        packGramsRaw={packGramsRaw}
         onGramsChange={(v) => {
           setGramsRaw(v);
           setScannedProductName('');
@@ -233,6 +238,7 @@ export default function StartView({ onNavigate }: StartViewProps) {
           setPriceRaw(v);
           setScannedProductName('');
         }}
+        onPackGramsChange={setPackGramsRaw}
         scannedProductName={scannedProductName}
         onOpenScanner={() => setScannerOpen(true)}
       />
