@@ -1,13 +1,18 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Image from 'next/image';
 import {
   ArrowRight,
+  Camera,
   Check,
   ChevronDown,
   Smartphone,
 } from 'lucide-react';
+import PricePerKgCalculator from '@/components/PricePerKgCalculator';
+import PriceTagScannerModal, {
+  type ScannedPriceTagResult,
+} from '@/components/PriceTagScannerModal';
 import {
   FAQ_ITEMS,
   PAYWALL_ENABLED,
@@ -66,10 +71,37 @@ const EXAMPLE_DN =
 
 export default function StartView({ onNavigate }: StartViewProps) {
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [gramsRaw, setGramsRaw] = useState('100');
+  const [priceRaw, setPriceRaw] = useState('145');
+  const [scannedProductName, setScannedProductName] = useState('');
+  const priceInputRef = useRef<HTMLInputElement | null>(null);
   const bfCost = estimateDishCost(EXAMPLE_BF, 1, 'Верный');
   const lnCost = estimateDishCost(EXAMPLE_LN, 1, 'Верный');
   const dnCost = estimateDishCost(EXAMPLE_DN, 1, 'Верный');
   const dayExampleTotal = bfCost + lnCost + dnCost;
+
+  const scrollToCalculator = () => {
+    const el = document.getElementById('price-calculator');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      window.setTimeout(() => {
+        priceInputRef.current?.focus({ preventScroll: true });
+      }, 450);
+    }
+  };
+
+  const handleApplyScanResult = (scan: ScannedPriceTagResult) => {
+    setGramsRaw(String(scan.weightGrams).replace('.', ','));
+    setPriceRaw(String(scan.priceRub).replace('.', ','));
+    setScannedProductName(scan.productName);
+    window.setTimeout(() => {
+      const el = document.getElementById('price-calculator');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 120);
+  };
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 sm:pt-10 pb-16 space-y-14 sm:space-y-20">
@@ -92,16 +124,26 @@ export default function StartView({ onNavigate }: StartViewProps) {
               Что купить и приготовить на неделю, чтобы не переплатить
             </h1>
 
-            {/* Huge app-launch button right after the headline */}
+            {/* Huge app-launch button + clean Calculator scroll button */}
             <div className="space-y-2.5">
-              <button
-                type="button"
-                onClick={() => onNavigate('setup')}
-                className="w-full sm:w-auto sm:min-w-[320px] min-h-[68px] sm:min-h-[72px] px-8 sm:px-10 rounded-3xl bg-[#C44800] hover:bg-[#A63D00] text-white font-display text-[20px] sm:text-[22px] font-bold tracking-tight flex items-center justify-center gap-3 shadow-[0_14px_30px_rgba(196,72,0,0.3)] transition active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#181816]"
-              >
-                <span>Собрать меню</span>
-                <ArrowRight className="w-6 h-6 shrink-0" strokeWidth={2.4} />
-              </button>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('setup')}
+                  className="w-full sm:w-auto sm:min-w-[260px] min-h-[64px] sm:min-h-[68px] px-8 rounded-3xl bg-[#C44800] hover:bg-[#A63D00] text-white font-display text-[20px] sm:text-[21px] font-bold tracking-tight flex items-center justify-center gap-3 shadow-[0_14px_30px_rgba(196,72,0,0.3)] transition active:scale-[0.98] cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#181816]"
+                >
+                  <span>Собрать меню</span>
+                  <ArrowRight className="w-5 h-5 shrink-0" strokeWidth={2.4} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScannerOpen(true)}
+                  className="w-full sm:w-auto min-h-[56px] sm:min-h-[68px] px-6 rounded-3xl bg-white hover:bg-[#EFECE5] border border-[#E4DFD4] text-[#181816] font-display text-[17px] sm:text-[18px] font-semibold tracking-tight flex items-center justify-center gap-2.5 transition active:scale-[0.98] cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#D95400]"
+                >
+                  <Camera className="w-5 h-5 text-[#C44800] shrink-0" strokeWidth={2.2} />
+                  <span>Калькулятор</span>
+                </button>
+              </div>
               <div className="text-[13px] text-[#5F5C55] pl-1">
                 Займёт меньше минуты · несколько простых шагов на отдельном экране
               </div>
@@ -175,6 +217,25 @@ export default function StartView({ onNavigate }: StartViewProps) {
           </div>
         </div>
       </section>
+
+      {/* ================================================= */}
+      {/* MINIMALIST PRICE PER KG CALCULATOR                */}
+      {/* ================================================= */}
+      <PricePerKgCalculator
+        ref={priceInputRef}
+        gramsRaw={gramsRaw}
+        priceRaw={priceRaw}
+        onGramsChange={(v) => {
+          setGramsRaw(v);
+          setScannedProductName('');
+        }}
+        onPriceChange={(v) => {
+          setPriceRaw(v);
+          setScannedProductName('');
+        }}
+        scannedProductName={scannedProductName}
+        onOpenScanner={() => setScannerOpen(true)}
+      />
 
       {/* ================================================= */}
       {/* EDITORIAL CAPABILITIES: 01 - 06                   */}
@@ -348,6 +409,13 @@ export default function StartView({ onNavigate }: StartViewProps) {
         <div className="flex items-center gap-5">
           <button
             type="button"
+            onClick={() => setScannerOpen(true)}
+            className="hover:text-[#181816] transition cursor-pointer"
+          >
+            Калькулятор
+          </button>
+          <button
+            type="button"
             onClick={() => onNavigate('setup')}
             className="hover:text-[#181816] transition cursor-pointer"
           >
@@ -378,6 +446,13 @@ export default function StartView({ onNavigate }: StartViewProps) {
           )}
         </div>
       </footer>
+
+      <PriceTagScannerModal
+        open={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        onApplyToCalculator={handleApplyScanResult}
+        onOpenManual={scrollToCalculator}
+      />
     </div>
   );
 }

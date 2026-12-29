@@ -1242,7 +1242,7 @@ export const INITIAL_MENU_DAYS: MenuDay[] = [
     dish: 'Котлеты с рисом и свежими огурцами',
     time: '25 мин',
     portions: '4 порции',
-    image: '/images/dishes/ru-dn-chicken-cutlets.webp',
+    image: '/images/dishes/ru-dn-chicken-cutlets-v2.jpg',
     leftover: 'Удобный перекус в дорогу на выходные',
     locked: true,
     note: 'Используем оставшийся фарш, чтобы ничего не пропало к выходным.',
@@ -2941,7 +2941,7 @@ export const SLOT_RECIPE_OPTIONS: Record<MealSlot, SlotRecipeOption[]> = {
       dish: 'Яичница-болтунья с батоном и свежим укропом',
       time: '10 мин',
       portions: '2 порции',
-      image: '/images/dishes/ru-bf-eggs-toast.webp',
+      image: '/images/dishes/ru-bf-eggs-toast-v2.jpg',
       note: 'Быстрый тёплый завтрак из базовых продуктов — сытно до самого обеда.',
       requiredItemIds: ['eggs', 'bread', 'dill'],
       ingredients: [
@@ -2963,7 +2963,7 @@ export const SLOT_RECIPE_OPTIONS: Record<MealSlot, SlotRecipeOption[]> = {
       dish: 'Тёплая гречневая каша со сметаной и яйцом',
       time: '15 мин',
       portions: '2 порции',
-      image: '/images/dishes/ru-bf-buckwheat-egg.webp',
+      image: '/images/dishes/ru-bf-buckwheat-egg-v2.jpg',
       note: 'Отличный вариант, если с вечера осталась готовая гречка.',
       requiredItemIds: ['buckwheat', 'eggs', 'sourcream'],
       ingredients: [

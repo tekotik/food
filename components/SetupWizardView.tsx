@@ -1042,13 +1042,13 @@ export default function SetupWizardView({
                   const activeTierId =
                     insight.tier === 'Премиум'
                       ? 'premium'
-                      : insight.tier === 'Бизнес'
-                        ? 'business'
-                        : insight.tier === 'Баланс' || insight.tier === 'Комфортно с запасом'
+                      : insight.tier === 'Фермерский'
+                        ? 'farmer'
+                        : insight.tier === 'Комфортный' || insight.tier === 'Баланс' || insight.tier === 'Комфортно с запасом'
                           ? 'comfort'
                           : 'modest';
                   const tierCards: {
-                    id: 'modest' | 'comfort' | 'business' | 'premium';
+                    id: 'modest' | 'comfort' | 'farmer' | 'premium';
                     title: string;
                     hint: string;
                     targetBudget: number;
@@ -1066,10 +1066,10 @@ export default function SetupWizardView({
                       targetBudget: clampTier(3750),
                     },
                     {
-                      id: 'business',
-                      title: 'Бизнес',
-                      hint: 'лосось, ягоды, орехи',
-                      targetBudget: clampTier(6900),
+                      id: 'farmer',
+                      title: 'Фермерский',
+                      hint: 'птица, яйца С0, сметана',
+                      targetBudget: clampTier(5000),
                     },
                     {
                       id: 'premium',
