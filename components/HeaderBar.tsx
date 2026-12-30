@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
+import { RotateCcw } from 'lucide-react';
 import {
   formatPlusRub,
   formatRub,
@@ -15,6 +16,7 @@ interface HeaderBarProps {
   isDeposited: boolean;
   earnedBalance: number;
   onNavigate: (view: AppView) => void;
+  onResetSession?: () => void;
 }
 
 const NAV_ITEMS: { id: AppView; label: string }[] = [
@@ -31,6 +33,7 @@ export default function HeaderBar({
   isDeposited,
   earnedBalance,
   onNavigate,
+  onResetSession,
 }: HeaderBarProps) {
   const isStart = view === 'start';
   const isSetup = view === 'setup';
@@ -174,16 +177,29 @@ export default function HeaderBar({
           })}
         </nav>
 
-        {/* Zone 3: Single primary action */}
-        <div className="flex items-center shrink-0">
+        {/* Zone 3: Reset + primary action */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {isStart ? (
-            <button
-              type="button"
-              onClick={() => onNavigate('list')}
-              className="min-h-[40px] px-2.5 sm:px-4 rounded-xl bg-[#181816] hover:bg-[#2A2A27] text-white text-[12px] sm:text-[13px] font-semibold whitespace-nowrap shrink-0 transition active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95400]"
-            >
-              Открыть список
-            </button>
+            <>
+              {onResetSession && (
+                <button
+                  type="button"
+                  onClick={onResetSession}
+                  aria-label="Сбросить сессию и собрать новое меню"
+                  className="min-h-[40px] px-2.5 sm:px-3.5 rounded-xl bg-white hover:bg-[#EFECE5] border border-[#E4DFD4] text-[#5F5C55] hover:text-[#181816] text-[12px] sm:text-[13px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95400]"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 shrink-0 hidden sm:inline" strokeWidth={2.2} />
+                  <span>Сброс</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onNavigate('list')}
+                className="min-h-[40px] px-3 sm:px-4 rounded-xl bg-[#181816] hover:bg-[#2A2A27] text-white text-[12px] sm:text-[13px] font-semibold whitespace-nowrap shrink-0 transition active:scale-[0.98] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D95400]"
+              >
+                Список
+              </button>
+            </>
           ) : isSetup ? (
             <button
               type="button"

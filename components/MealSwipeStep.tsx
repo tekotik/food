@@ -603,24 +603,15 @@ export default function MealSwipeStep({
                 onClick={onOpenMenu}
                 className="min-h-[54px] px-4 rounded-2xl bg-white/15 hover:bg-white/25 text-white text-[15px] font-semibold cursor-pointer transition active:scale-[0.98]"
               >
-                2. Меню на 7 дней
+                2. Готовить на 7 дней
               </button>
               {onOpenNow && (
                 <button
                   type="button"
                   onClick={onOpenNow}
-                  className="min-h-[48px] px-4 rounded-2xl bg-white/10 hover:bg-white/20 text-white text-[14px] font-semibold cursor-pointer transition active:scale-[0.98]"
+                  className="sm:col-span-2 min-h-[48px] px-4 rounded-2xl bg-white/10 hover:bg-white/20 text-white text-[14px] font-semibold cursor-pointer transition active:scale-[0.98]"
                 >
                   3. Рецепт на сегодня
-                </button>
-              )}
-              {onOpenEarned && (
-                <button
-                  type="button"
-                  onClick={onOpenEarned}
-                  className="min-h-[48px] px-4 rounded-2xl bg-[#133D22] hover:bg-[#194F2D] border border-[#2C7A47] text-[#8CE0A7] text-[14px] font-semibold cursor-pointer transition active:scale-[0.98]"
-                >
-                  4. Копилка экономии
                 </button>
               )}
             </div>

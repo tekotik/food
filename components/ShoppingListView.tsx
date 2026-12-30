@@ -78,6 +78,7 @@ interface ShoppingListViewProps {
   onCopyList: () => void;
   onShareList: () => void;
   onNavigate: (view: AppView) => void;
+  onStartCookingMenu?: () => void;
 }
 
 type ListFilter = 'all' | 'todo' | 'checked' | 'home';
@@ -117,6 +118,7 @@ export default function ShoppingListView({
   onCopyList,
   onShareList,
   onNavigate,
+  onStartCookingMenu,
 }: ShoppingListViewProps) {
   const [filter, setFilter] = useState<ListFilter>('all');
   const [storeSwitcherOpen, setStoreSwitcherOpen] = useState(false);
@@ -771,23 +773,26 @@ export default function ShoppingListView({
       {/* Department checklists */}
       <section className="space-y-4">
         {filter === 'all' && remainingCount === 0 && activeItems.length > 0 && (
-          <div className="bg-[#E6F5EB] border border-[#BCE3C8] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 text-[14px] font-bold text-[#115C2C]">
+          <div className="bg-[#E6F5EB] border-2 border-[#157A3B]/30 rounded-2xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-[14.5px] font-bold text-[#115C2C]">
               <CheckCircle2 className="w-5 h-5 text-[#157A3B] shrink-0" />
-              <span>Всё куплено — можно переходить к рецепту</span>
+              <span>Всё куплено — можно начинать готовить по меню</span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
-                onClick={() => onNavigate('now')}
-                className="min-h-[38px] px-3.5 rounded-xl bg-[#157A3B] hover:bg-[#115C2C] text-white text-[13px] font-bold cursor-pointer"
+                onClick={() =>
+                  onStartCookingMenu ? onStartCookingMenu() : onNavigate('menu')
+                }
+                className="min-h-[42px] px-5 rounded-xl bg-[#157A3B] hover:bg-[#115C2C] text-white text-[14px] font-bold cursor-pointer inline-flex items-center gap-1.5 shadow-sm transition active:scale-[0.98]"
               >
-                К рецепту
+                <ChefHat className="w-4 h-4 shrink-0" />
+                <span>Приступить</span>
               </button>
               <button
                 type="button"
                 onClick={onResetChecks}
-                className="min-h-[38px] px-3 rounded-xl bg-white border border-[#BCE3C8] text-[#115C2C] text-[13px] font-semibold cursor-pointer"
+                className="min-h-[42px] px-3.5 rounded-xl bg-white border border-[#BCE3C8] text-[#115C2C] text-[13px] font-semibold cursor-pointer"
               >
                 Снять галочки
               </button>
@@ -1046,14 +1051,16 @@ export default function ShoppingListView({
                 <span>Всё куплено</span>
               </button>
             ) : (
-              checkedCount > 0 && (
+              activeItems.length > 0 && (
                 <button
                   type="button"
-                  onClick={onResetChecks}
-                  className="min-h-[40px] px-2.5 sm:px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white text-[12.5px] sm:text-[13px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition active:scale-[0.97] cursor-pointer"
+                  onClick={() =>
+                    onStartCookingMenu ? onStartCookingMenu() : onNavigate('menu')
+                  }
+                  className="min-h-[40px] px-3.5 sm:px-4 rounded-xl bg-[#157A3B] hover:bg-[#115C2C] text-white text-[13px] sm:text-[14px] font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition active:scale-[0.97] cursor-pointer"
                 >
-                  <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                  <span>Снять все</span>
+                  <ChefHat className="w-4 h-4 shrink-0" />
+                  <span>Приступить</span>
                 </button>
               )
             )}

@@ -134,15 +134,15 @@ const PricePerKgCalculator = forwardRef<HTMLInputElement, PricePerKgCalculatorPr
         </div>
 
         {/* Step 1: Price per 100g — Step 2: Real product weight */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
-          <div className="space-y-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch">
+          <div className="flex flex-col gap-2 min-w-0 h-full">
             <label
               htmlFor={price100Id}
-              className="block font-display text-[17px] sm:text-[18px] font-bold text-[#181816] leading-snug"
+              className="block font-display text-[17px] sm:text-[16px] font-bold text-[#181816] leading-snug"
             >
               Укажите цену за 100 грамм
             </label>
-            <div className="relative">
+            <div className="relative mt-auto">
               <input
                 ref={priceInputRef}
                 id={price100Id}
@@ -153,25 +153,25 @@ const PricePerKgCalculator = forwardRef<HTMLInputElement, PricePerKgCalculatorPr
                 onChange={(e) => onPricePer100gChange(e.target.value)}
                 onFocus={(e) => e.currentTarget.select()}
                 placeholder="145"
-                className="w-full min-h-[76px] sm:min-h-[82px] pl-5 pr-12 rounded-2xl bg-[#F6F4EF] border-2 border-[#E4DFD4] font-display text-[36px] sm:text-[42px] font-bold text-[#181816] tabular-nums focus:outline-none focus:bg-white focus:border-[#D95400] focus:ring-2 focus:ring-[#D95400]/20 transition"
+                className="w-full h-[76px] sm:h-[78px] pl-4 pr-11 sm:pl-5 sm:pr-12 rounded-2xl bg-[#F6F4EF] border-2 border-[#E4DFD4] font-display text-[36px] sm:text-[38px] font-bold text-[#181816] tabular-nums focus:outline-none focus:bg-white focus:border-[#D95400] focus:ring-2 focus:ring-[#D95400]/20 transition"
               />
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute right-5 top-1/2 -translate-y-1/2 font-display text-[22px] font-bold text-[#5F5C55]"
+                className="pointer-events-none absolute right-4 sm:right-5 top-1/2 -translate-y-1/2 font-display text-[22px] font-bold text-[#5F5C55]"
               >
                 ₽
               </span>
             </div>
           </div>
 
-          <div className="space-y-2">
+          <div className="flex flex-col gap-2 min-w-0 h-full">
             <label
               htmlFor={weightId}
-              className="block font-display text-[17px] sm:text-[18px] font-bold text-[#181816] leading-snug"
+              className="block font-display text-[17px] sm:text-[16px] font-bold text-[#181816] leading-snug"
             >
               Укажите вес продукта
             </label>
-            <div className="relative">
+            <div className="relative mt-auto">
               <input
                 id={weightId}
                 type="text"
@@ -181,11 +181,11 @@ const PricePerKgCalculator = forwardRef<HTMLInputElement, PricePerKgCalculatorPr
                 onChange={(e) => onWeightGramsChange(e.target.value)}
                 onFocus={(e) => e.currentTarget.select()}
                 placeholder="383"
-                className="w-full min-h-[76px] sm:min-h-[82px] pl-5 pr-12 rounded-2xl bg-[#F6F4EF] border-2 border-[#E4DFD4] font-display text-[36px] sm:text-[42px] font-bold text-[#181816] tabular-nums focus:outline-none focus:bg-white focus:border-[#157A3B] focus:ring-2 focus:ring-[#157A3B]/20 transition"
+                className="w-full h-[76px] sm:h-[78px] pl-4 pr-11 sm:pl-5 sm:pr-12 rounded-2xl bg-[#F6F4EF] border-2 border-[#E4DFD4] font-display text-[36px] sm:text-[38px] font-bold text-[#181816] tabular-nums focus:outline-none focus:bg-white focus:border-[#157A3B] focus:ring-2 focus:ring-[#157A3B]/20 transition"
               />
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute right-5 top-1/2 -translate-y-1/2 font-display text-[22px] font-bold text-[#5F5C55]"
+                className="pointer-events-none absolute right-4 sm:right-5 top-1/2 -translate-y-1/2 font-display text-[22px] font-bold text-[#5F5C55]"
               >
                 г
               </span>
@@ -194,9 +194,9 @@ const PricePerKgCalculator = forwardRef<HTMLInputElement, PricePerKgCalculatorPr
         </div>
 
         {/* Result at bottom: Real weight price + Add to receipt button to the right */}
-        <div className="pt-5 border-t border-[#EFECE5] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex flex-col gap-1 min-w-0">
-            <div className="text-[14px] font-semibold text-[#5F5C55]">
+        <div className="pt-5 border-t border-[#EFECE5] flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="flex flex-col gap-1 min-w-0 flex-1">
+            <div className="text-[14px] font-semibold text-[#5F5C55] leading-snug">
               {weightGrams !== null
                 ? `Цена за реальный вес (${formatInputEcho(weightGrams)} г)`
                 : 'Цена за реальный вес продукта'}
@@ -205,13 +205,13 @@ const PricePerKgCalculator = forwardRef<HTMLInputElement, PricePerKgCalculatorPr
             <output
               htmlFor={`${price100Id} ${weightId}`}
               aria-live="polite"
-              className={`font-display text-[48px] sm:text-[58px] font-bold tracking-tight leading-none tabular-nums ${
+              className={`font-display text-[44px] sm:text-[48px] font-bold tracking-tight leading-none tabular-nums ${
                 realWeightPrice !== null ? 'text-[#C44800]' : 'text-[#B8B2A5]'
               }`}
             >
               {realWeightPrice !== null ? formatRub(realWeightPrice) : '—'}
             </output>
-            <p className="text-[13px] text-[#5F5C55] tabular-nums min-h-[18px]">
+            <p className="text-[13px] text-[#5F5C55] tabular-nums min-h-[18px] leading-snug">
               {pricePerKg !== null
                 ? `Это ${formatRub(pricePerKg)} за 1 кг`
                 : 'Введите цену за 100 г и вес продукта'}
@@ -222,7 +222,7 @@ const PricePerKgCalculator = forwardRef<HTMLInputElement, PricePerKgCalculatorPr
             type="button"
             onClick={handleAddClick}
             disabled={!canAdd}
-            className="w-full sm:w-auto min-h-[60px] px-7 rounded-2xl bg-[#181816] hover:bg-[#2B2A27] text-white font-display text-[17px] font-bold flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#181816]"
+            className="w-full sm:w-auto min-h-[56px] px-5 sm:px-6 rounded-2xl bg-[#181816] hover:bg-[#2B2A27] text-white font-display text-[16px] font-bold flex items-center justify-center gap-2 transition active:scale-[0.98] cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#181816]"
           >
             <Plus className="w-5 h-5 text-[#FFB07C] shrink-0" strokeWidth={2.5} />
             <span>Добавить в чек</span>

@@ -233,11 +233,11 @@ export default function StartView({ onNavigate }: StartViewProps) {
 
             {/* Huge app-launch button + clean Calculator scroll button */}
             <div className="space-y-2.5">
-              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
                   type="button"
                   onClick={() => onNavigate('setup')}
-                  className="w-full sm:w-auto sm:min-w-[260px] min-h-[64px] sm:min-h-[68px] px-8 rounded-3xl bg-[#C44800] hover:bg-[#A63D00] text-white font-display text-[20px] sm:text-[21px] font-bold tracking-tight flex items-center justify-center gap-3 shadow-[0_14px_30px_rgba(196,72,0,0.3)] transition active:scale-[0.98] cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#181816]"
+                  className="w-full min-h-[64px] px-6 rounded-3xl bg-[#C44800] hover:bg-[#A63D00] text-white font-display text-[19px] sm:text-[20px] font-bold tracking-tight flex items-center justify-center gap-2.5 shadow-[0_14px_30px_rgba(196,72,0,0.3)] transition active:scale-[0.98] cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#181816]"
                 >
                   <span>Собрать меню</span>
                   <ArrowRight className="w-5 h-5 shrink-0" strokeWidth={2.4} />
@@ -245,7 +245,7 @@ export default function StartView({ onNavigate }: StartViewProps) {
                 <button
                   type="button"
                   onClick={() => setScannerOpen(true)}
-                  className="w-full sm:w-auto min-h-[56px] sm:min-h-[68px] px-6 rounded-3xl bg-white hover:bg-[#EFECE5] border border-[#E4DFD4] text-[#181816] font-display text-[17px] sm:text-[18px] font-semibold tracking-tight flex items-center justify-center gap-2.5 transition active:scale-[0.98] cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#D95400]"
+                  className="w-full min-h-[56px] sm:min-h-[64px] px-5 rounded-3xl bg-white hover:bg-[#EFECE5] border border-[#E4DFD4] text-[#181816] font-display text-[17px] sm:text-[18px] font-semibold tracking-tight flex items-center justify-center gap-2.5 transition active:scale-[0.98] cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#D95400]"
                 >
                   <Camera className="w-5 h-5 text-[#C44800] shrink-0" strokeWidth={2.2} />
                   <span>Сканировать цену</span>

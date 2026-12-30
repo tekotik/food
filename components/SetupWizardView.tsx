@@ -26,6 +26,7 @@ import {
   PORTION_SIZE_OPTIONS,
   STORE_LIST,
   STORE_MULTIPLIERS,
+  VITAMIN_ITEMS,
   WEEK_DAY_META,
   findMatchingCookPreset,
   formatMealSlots,
@@ -38,6 +39,7 @@ import {
   getCookScheduleLabel,
   getEffectiveEatersFactor,
   getDietLabel,
+  getItemPriceForStore,
   getMealsMultiplier,
   getVitaminReserve,
   getWeekFreshnessSchedule,
@@ -289,9 +291,29 @@ export default function SetupWizardView({
   const activePreset = findMatchingCookPreset(cookDays, repeatDays);
   const hasChildren = childrenCount > 0;
 
-  const canOfferVitamins =
-    vitaminInfo.available && planEst.affordableVitaminIds.length > 0;
-  const displayedVitaminReserve = canOfferVitamins ? vitaminInfo.amount : 0;
+  const isMiniVitaminFallback =
+    planEst.affordableVitaminIds.length === 1 &&
+    planEst.affordableVitaminIds[0] === 'vit_apple_mini';
+  const canOfferVitamins = planEst.affordableVitaminIds.length > 0;
+  const miniVitaminDelta = (() => {
+    const miniIds = new Set(planEst.affordableVitaminIds);
+    const vitPacks = Math.max(1, Math.ceil(effectiveEaters / 2.5));
+    return VITAMIN_ITEMS.filter((v) => miniIds.has(v.id)).reduce(
+      (sum, v) =>
+        sum +
+        getItemPriceForStore(
+          { ...v, packsCount: v.id === 'vit_apple_mini' ? 1 : vitPacks },
+          store,
+          effectiveEaters
+        ),
+      0
+    );
+  })();
+  const displayedVitaminReserve = canOfferVitamins
+    ? vitaminInfo.available && !isMiniVitaminFallback
+      ? vitaminInfo.amount
+      : miniVitaminDelta
+    : 0;
 
   const estTotal = planEst.actualTotal;
   const low = Math.round((estTotal * 0.9) / 10) * 10;
@@ -1319,10 +1341,11 @@ export default function SetupWizardView({
                   </div>
                 </div>
 
-                {/* Extra vitamins card (shown ONLY when actual budget has real surplus) */}
+                {/* Extra vitamins card (always offered; modest budgets suggest a small fruit pack with slight cost increase) */}
                 {canOfferVitamins &&
                   (() => {
                     const vitNamesMap: Record<string, string> = {
+                      vit_apple_mini: 'яблоки сезонные (600 г)',
                       vit_fruits: 'фрукты',
                       vit_citrus: 'цитрусы',
                       vit_berries: 'ягоды',
@@ -1343,6 +1366,19 @@ export default function SetupWizardView({
                       vitaminInfo.hasHoneyAndNuts && headlineParts.length > 0
                         ? `на ${headlineParts.join(', ')} и витамины`
                         : 'на витамины';
+                    const isModestOffer = !vitaminInfo.available || isMiniVitaminFallback;
+                    const cardTitle = isModestOffer
+                      ? includeVitamins
+                        ? `Минимум витаминов добавлен (+~${formatRub(miniVitaminDelta)})`
+                        : `Добавить минимум витаминов (~+${formatRub(miniVitaminDelta)})`
+                      : `Бюджета хватает — остаётся ~${formatRub(displayedVitaminReserve)} ${titleSuffix}`;
+                    const cardSub = isModestOffer
+                      ? includeVitamins
+                        ? `В списке: ${vitList} · цена выросла совсем немного`
+                        : `Даже при скромном питании стоит взять хотя бы фрукты: ${vitList}`
+                      : includeVitamins
+                        ? `Добавили в список: ${vitList}`
+                        : `Не забудьте включить: ${vitList}`;
                     return (
                       <button
                         type="button"
@@ -1359,12 +1395,10 @@ export default function SetupWizardView({
                           <Apple className="w-5 h-5 text-[#157A3B] shrink-0 mt-0.5" />
                           <div className="min-w-0">
                             <div className="text-[14px] font-semibold text-[#115C2C] leading-snug">
-                              Бюджета хватает — остаётся ~{formatRub(displayedVitaminReserve)} {titleSuffix}
+                              {cardTitle}
                             </div>
                             <div className="text-[13px] text-[#285E3B] leading-snug mt-0.5">
-                              {includeVitamins
-                                ? `Добавили в список: ${vitList}`
-                                : `Не забудьте включить: ${vitList}`}
+                              {cardSub}
                             </div>
                           </div>
                         </div>

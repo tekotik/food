@@ -319,6 +319,8 @@ export default function BatonApp() {
   const [budgetSheetOpen, setBudgetSheetOpen] = useState(false);
   const [priceSheetOpen, setPriceSheetOpen] = useState(false);
   const [copyFallbackText, setCopyFallbackText] = useState<string | null>(null);
+  const [showMenuGuide, setShowMenuGuide] = useState(false);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
   // Toast feedback
   const [toast, setToast] = useState<string | null>(null);
@@ -475,6 +477,10 @@ export default function BatonApp() {
                   Array.isArray(parsed.menuDays) && parsed.menuDays.length > 0
                     ? parsed.menuDays.map((d) => ({
                         ...d,
+                        image:
+                          typeof d.image === 'string'
+                            ? d.image.replace(/(\/images\/dishes\/[a-zA-Z0-9_-]+)\.webp$/, '$1-v2.jpg')
+                            : d.image,
                         locked: PAYWALL_ENABLED ? d.locked : false,
                       }))
                     : prev.menuDays,
@@ -965,7 +971,7 @@ export default function BatonApp() {
             ...baseItems,
             ...allowedVitamins.map((v) => ({
               ...v,
-              packsCount: vitPacks,
+              packsCount: v.id === 'vit_apple_mini' ? 1 : vitPacks,
               swaps: v.swaps.map((s) => ({ ...s })),
             })),
           ]
@@ -1786,6 +1792,7 @@ export default function BatonApp() {
         isDeposited={isDeposited}
         earnedBalance={state.earnedBalance}
         onNavigate={navigate}
+        onResetSession={() => setResetConfirmOpen(true)}
       />
 
       <main className="flex-1">
@@ -1910,6 +1917,10 @@ export default function BatonApp() {
                 onCopyList={handleCopyList}
                 onShareList={handleShareList}
                 onNavigate={navigate}
+                onStartCookingMenu={() => {
+                  setShowMenuGuide(true);
+                  navigate('menu');
+                }}
               />
             )}
 
@@ -1924,6 +1935,7 @@ export default function BatonApp() {
                 repeatDays={state.repeatDays}
                 lunchbox={state.lunchbox}
                 includeVitamins={state.includeVitamins}
+                includeSalads={state.includeSalads}
                 adults={state.adults}
                 childrenCount={state.children}
                 portionSize={state.portionSize}
@@ -1937,6 +1949,8 @@ export default function BatonApp() {
                 likedDishIds={state.likedDishIds}
                 dislikedDishIds={state.dislikedDishIds}
                 cookedIds={state.cookedIds}
+                showGuideBanner={showMenuGuide}
+                onDismissGuide={() => setShowMenuGuide(false)}
                 onSelectDay={(id) => setState((prev) => ({ ...prev, activeDayId: id }))}
                 onSelectSlotDish={handleSelectSlotDish}
                 onApplyCookPreset={handleApplyCookPreset}
@@ -2089,6 +2103,79 @@ export default function BatonApp() {
             >
               Готово
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Session reset confirmation modal */}
+      {resetConfirmOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reset-session-title"
+          className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4"
+        >
+          <div className="bg-white rounded-3xl p-5 sm:p-6 w-full max-w-sm space-y-4 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <h2
+                  id="reset-session-title"
+                  className="font-display text-[19px] font-bold text-[#181816]"
+                >
+                  Сбросить сессию?
+                </h2>
+                <p className="text-[14px] text-[#5F5C55] leading-relaxed">
+                  Текущее меню, список покупок и отметки очистятся, чтобы вы могли заново собрать новое меню с нуля.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Закрыть окно сброса"
+                onClick={() => setResetConfirmOpen(false)}
+                className="w-9 h-9 rounded-xl bg-[#F6F4EF] flex items-center justify-center text-[#5F5C55] shrink-0 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setResetConfirmOpen(false)}
+                className="min-h-[48px] px-4 rounded-2xl bg-[#F6F4EF] hover:bg-[#EAE5DA] text-[#181816] text-[14px] font-semibold cursor-pointer transition"
+              >
+                Отмена
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    localStorage.removeItem(STORAGE_KEY);
+                  } catch {
+                    // Ignore storage errors
+                  }
+                  userModifiedKeysRef.current.clear();
+                  setShowMenuGuide(false);
+                  setSwapItemId(null);
+                  setSwapDayId(null);
+                  setBudgetSheetOpen(false);
+                  setPriceSheetOpen(false);
+                  setResetConfirmOpen(false);
+                  setSwipeCardIdx(0);
+                  setSwipeHistory([]);
+                  setSwipeCompleted(false);
+                  setWizardStep(1);
+                  setMaxReachedStep(1);
+                  const fresh = createInitialState();
+                  setState({ ...fresh, view: 'setup' });
+                  pushHistoryEntry('setup', 1);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                  showToast('Сессия сброшена — соберите новое меню');
+                }}
+                className="min-h-[48px] px-4 rounded-2xl bg-[#C44800] hover:bg-[#A63D00] text-white text-[14px] font-bold cursor-pointer transition active:scale-[0.98]"
+              >
+                Сбросить
+              </button>
+            </div>
           </div>
         </div>
       )}

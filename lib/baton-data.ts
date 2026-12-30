@@ -336,7 +336,7 @@ export const EQUIPMENT_OPTIONS: { id: EquipmentId; label: string }[] = [
   { id: 'airfryer', label: 'Аэрогриль' },
   { id: 'blender', label: 'Блендер' },
   { id: 'steamer', label: 'Пароварка' },
-  { id: 'grill_pan', label: 'Сковорода-гриль' },
+  { id: 'grill_pan', label: 'Сковорода' },
 ];
 
 export const PORTION_SIZE_OPTIONS: {
@@ -1266,7 +1266,7 @@ export const INITIAL_MENU_DAYS: MenuDay[] = [
     dish: 'Лёгкий суп из остатков овощей и курицы',
     time: '30 мин',
     portions: '4 порции',
-    image: '/images/dishes/ru-ln-lean-shchi.webp',
+    image: '/images/dishes/ru-ln-lean-shchi-v2.jpg',
     leftover: 'Освобождаем холодильник без потерь',
     locked: true,
     note: 'Спокойный субботний обед из продуктов, которые уже куплены.',
@@ -1289,7 +1289,7 @@ export const INITIAL_MENU_DAYS: MenuDay[] = [
     dish: 'Сытная паста с зеленью и жареным луком',
     time: '20 мин',
     portions: '4 порции',
-    image: '/images/dishes/ru-dn-pasta-onion.webp',
+    image: '/images/dishes/ru-dn-pasta-onion-v2.jpg',
     leftover: 'Закрываем неделю без новых трат',
     locked: true,
     note: 'Идеальный финал недели: траты — 0 ₽, всё уже дома.',
@@ -1964,6 +1964,25 @@ export const VITAMIN_ITEMS: ShoppingItem[] = [
     checked: false,
     inHome: false,
     swaps: [],
+  },
+  {
+    id: 'vit_apple_mini',
+    name: 'Яблоки сезонные (мини-запас)',
+    unit: '600 г',
+    packGrams: 600,
+    dept: 'Витамины: фрукты, ягоды, орехи',
+    price: 79,
+    usage: 'хотя бы по яблоку в день для витаминов',
+    checked: false,
+    inHome: false,
+    swaps: [
+      {
+        name: 'Бананы',
+        unit: '600 г',
+        price: 89,
+        note: 'калий и быстрая энергия',
+      },
+    ],
   },
 ];
 
@@ -2680,7 +2699,7 @@ export const COOK_SCHEDULE_PRESETS: CookSchedulePreset[] = [
   {
     id: 'weekly',
     title: '1 раз в неделю',
-    shortTitle: '1 раз в неделю',
+    shortTitle: '1 раз',
     hint: 'Вс впрок',
     cookDays: ['sun'],
     repeatDays: 3,
@@ -2984,7 +3003,7 @@ export const SLOT_RECIPE_OPTIONS: Record<MealSlot, SlotRecipeOption[]> = {
       dish: 'Сытные тосты с яйцом и свежими овощами',
       time: '10 мин',
       portions: '2 порции',
-      image: '/images/dishes/ru-bf-veggie-toasts.webp',
+      image: '/images/dishes/ru-bf-veggie-toasts-v2.jpg',
       note: 'Удобно съесть дома или завернуть в дорогу.',
       requiredItemIds: ['bread', 'eggs', 'cucumber_tomato'],
       ingredients: [
@@ -3054,7 +3073,7 @@ export const SLOT_RECIPE_OPTIONS: Record<MealSlot, SlotRecipeOption[]> = {
       dish: 'Запечённый картофель с курицей и салатом',
       time: '30 мин',
       portions: '4 порции',
-      image: '/images/dishes/ru-ln-potato-chicken-tray.webp',
+      image: '/images/dishes/ru-ln-potato-chicken-tray-v2.jpg',
       note: 'Минимум активной готовки: один противень в духовке.',
       leftover: 'Половину удобно убрать в контейнер на завтра',
       requiredItemIds: ['chicken', 'potato', 'cucumber_tomato', 'dill'],
@@ -3124,7 +3143,7 @@ export const SLOT_RECIPE_OPTIONS: Record<MealSlot, SlotRecipeOption[]> = {
       dish: 'Сытная паста с жареным луком и сметаной',
       time: '20 мин',
       portions: '4 порции',
-      image: '/images/dishes/ru-dn-pasta-onion.webp',
+      image: '/images/dishes/ru-dn-pasta-onion-v2.jpg',
       note: 'Максимально бюджетный ужин из того, что всегда под рукой.',
       requiredItemIds: ['pasta', 'onion_carrot', 'sourcream', 'dill'],
       ingredients: [
