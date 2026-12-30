@@ -79,6 +79,7 @@ export default function StartView({ onNavigate }: StartViewProps) {
   const [scannerOpen, setScannerOpen] = useState(false);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [pricePer100gRaw, setPricePer100gRaw] = useState('145');
+  const [baseGramsRaw, setBaseGramsRaw] = useState('100');
   const [weightGramsRaw, setWeightGramsRaw] = useState('383');
   const [scannedProductName, setScannedProductName] = useState('');
   const [receiptNumber, setReceiptNumber] = useState(1);
@@ -195,6 +196,7 @@ export default function StartView({ onNavigate }: StartViewProps) {
 
   const handleApplyScanResult = (scan: ScannedPriceTagResult) => {
     const per100 = Math.round(((scan.priceRub / scan.weightGrams) * 100) * 100) / 100;
+    setBaseGramsRaw('100');
     setPricePer100gRaw(String(per100).replace('.', ','));
     if (scan.packGramsRaw && scan.packGramsRaw.trim()) {
       setWeightGramsRaw(scan.packGramsRaw.trim());
@@ -261,7 +263,9 @@ export default function StartView({ onNavigate }: StartViewProps) {
               <PricePerKgCalculator
                 ref={priceInputRef}
                 pricePer100gRaw={pricePer100gRaw}
+                baseGramsRaw={baseGramsRaw}
                 weightGramsRaw={weightGramsRaw}
+                onBaseGramsChange={setBaseGramsRaw}
                 onPricePer100gChange={(v) => {
                   setPricePer100gRaw(v);
                   setScannedProductName('');

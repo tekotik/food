@@ -1,14 +1,16 @@
 'use client';
 
-import { forwardRef, useId, useMemo } from 'react';
+import { forwardRef, useId, useMemo, useState } from 'react';
 import { ArrowRight, Plus, Receipt } from 'lucide-react';
 import { formatRub } from '@/lib/baton-data';
 
 interface PricePerKgCalculatorProps {
   pricePer100gRaw: string;
   weightGramsRaw: string;
+  baseGramsRaw?: string;
   onPricePer100gChange: (value: string) => void;
   onWeightGramsChange: (value: string) => void;
+  onBaseGramsChange?: (value: string) => void;
   onAddToReceipt: (entry: {
     grams: number;
     price: number;
@@ -41,8 +43,10 @@ const PricePerKgCalculator = forwardRef<HTMLInputElement, PricePerKgCalculatorPr
     {
       pricePer100gRaw,
       weightGramsRaw,
+      baseGramsRaw,
       onPricePer100gChange,
       onWeightGramsChange,
+      onBaseGramsChange,
       onAddToReceipt,
       scannedProductName,
       receiptNumber,
@@ -53,9 +57,23 @@ const PricePerKgCalculator = forwardRef<HTMLInputElement, PricePerKgCalculatorPr
     priceInputRef
   ) {
     const price100Id = useId();
+    const baseGramsId = useId();
     const weightId = useId();
+    const [localBaseGramsRaw, setLocalBaseGramsRaw] = useState('100');
+    const effectiveBaseGramsRaw = baseGramsRaw ?? localBaseGramsRaw;
+    const handleBaseGramsChange = (value: string) => {
+      if (onBaseGramsChange) {
+        onBaseGramsChange(value);
+      } else {
+        setLocalBaseGramsRaw(value);
+      }
+    };
 
-    const pricePer100g = useMemo(
+    const baseGrams = useMemo(
+      () => parsePositiveNumber(effectiveBaseGramsRaw),
+      [effectiveBaseGramsRaw]
+    );
+    const pricePerBase = useMemo(
       () => parsePositiveNumber(pricePer100gRaw),
       [pricePer100gRaw]
     );
@@ -65,17 +83,18 @@ const PricePerKgCalculator = forwardRef<HTMLInputElement, PricePerKgCalculatorPr
     );
 
     const pricePerKg = useMemo(() => {
-      if (pricePer100g === null) return null;
-      return Math.round(pricePer100g * 10);
-    }, [pricePer100g]);
+      if (pricePerBase === null || baseGrams === null) return null;
+      return Math.round((pricePerBase / baseGrams) * 1000);
+    }, [pricePerBase, baseGrams]);
 
     const realWeightPrice = useMemo(() => {
-      if (pricePer100g === null || weightGrams === null) return null;
-      return Math.round((pricePer100g / 100) * weightGrams);
-    }, [pricePer100g, weightGrams]);
+      if (pricePerBase === null || baseGrams === null || weightGrams === null) return null;
+      return Math.round((pricePerBase / baseGrams) * weightGrams);
+    }, [pricePerBase, baseGrams, weightGrams]);
 
     const canAdd =
-      pricePer100g !== null &&
+      pricePerBase !== null &&
+      baseGrams !== null &&
       weightGrams !== null &&
       pricePerKg !== null &&
       realWeightPrice !== null;
@@ -136,12 +155,21 @@ const PricePerKgCalculator = forwardRef<HTMLInputElement, PricePerKgCalculatorPr
         {/* Step 1: Price per 100g — Step 2: Real product weight */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch">
           <div className="flex flex-col gap-2 min-w-0 h-full">
-            <label
-              htmlFor={price100Id}
-              className="block font-display text-[17px] sm:text-[16px] font-bold text-[#181816] leading-snug"
-            >
-              Укажите цену за 100 грамм
-            </label>
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 font-display text-[17px] sm:text-[16px] font-bold text-[#181816] leading-snug">
+              <label htmlFor={price100Id}>Укажите цену за</label>
+              <input
+                id={baseGramsId}
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                aria-label="За сколько грамм указана цена"
+                value={effectiveBaseGramsRaw}
+                onChange={(e) => handleBaseGramsChange(e.target.value)}
+                placeholder="100"
+                className="w-[72px] h-[34px] px-1.5 rounded-xl bg-[#F6F4EF] border-2 border-[#D5CFC2] text-center font-display text-[17px] font-bold text-[#C44800] tabular-nums focus:outline-none focus:bg-white focus:border-[#D95400] focus:ring-2 focus:ring-[#D95400]/20 transition"
+              />
+              <label htmlFor={price100Id}>грамм</label>
+            </div>
             <div className="relative mt-auto">
               <input
                 ref={priceInputRef}
@@ -211,11 +239,21 @@ const PricePerKgCalculator = forwardRef<HTMLInputElement, PricePerKgCalculatorPr
             >
               {realWeightPrice !== null ? formatRub(realWeightPrice) : '—'}
             </output>
-            <p className="text-[13px] text-[#5F5C55] tabular-nums min-h-[18px] leading-snug">
-              {pricePerKg !== null
-                ? `Это ${formatRub(pricePerKg)} за 1 кг`
-                : 'Введите цену за 100 г и вес продукта'}
-            </p>
+            {pricePerKg !== null ? (
+              <p className="text-[15.5px] sm:text-[16.5px] font-bold text-[#181816] tabular-nums min-h-[22px] leading-snug">
+                Это{' '}
+                <span className="text-[#157A3B] font-extrabold">
+                  {formatRub(pricePerKg)}
+                </span>{' '}
+                за 1{' '}
+                <span className="text-[#157A3B] font-extrabold">кг</span>
+              </p>
+            ) : (
+              <p className="text-[13px] text-[#5F5C55] tabular-nums min-h-[22px] leading-snug">
+                Введите цену за{' '}
+                {baseGrams !== null ? formatInputEcho(baseGrams) : '100'} г и вес продукта
+              </p>
+            )}
           </div>
 
           <button
